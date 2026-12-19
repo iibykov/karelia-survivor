@@ -91,8 +91,46 @@ input{width:23px;height:23px;accent-color:#ffc861}
 #moss button:after{content:'';display:block;width:100%;height:100%;border-radius:0 80%;background:linear-gradient(45deg,#90a647 48%,#647932 50%)}
 #moss .cap:after{background:radial-gradient(#9f3914,#ffad31 52%,#ffe279);border-radius:47% 60% 45% 60%;box-shadow:0 4px #ac4d26}
 #moss button:disabled{visibility:hidden}
+
+#seal{position:fixed;z-index:9;left:50%;top:6%;transform:translateX(-50%);background:#ffcf74;color:#19352b;padding:10px 18px;font-size:14px;font-weight:650;pointer-events:none;border-radius:20px;box-shadow:0 6px 26px #16282066;width:max-content;max-width:96vw}
+#photobar{position:fixed;z-index:4;bottom:3%;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:8px;max-width:96%;width:max-content;padding:9px 12px;background:#102e27ed;border-radius:15px;flex-wrap:wrap}
+#photobar label{display:flex;align-items:center;gap:6px;padding:0 6px}
+#photobar input{width:120px}
+#photobar button{padding:9px 13px;font-size:14px}
+.stamp{width:90px;color:#ffce73;margin:0 0 1.6vh}
+.stamp svg{display:block}
+.title .actions{max-width:545px}
+.title .secondary{background:#102e27ad;border-color:#ffe8b53d}
+.title small{color:#ecdfc5}
+#veil.title{background:linear-gradient(90deg,rgba(6,27,25,.94),rgba(7,32,28,.76) 29%,transparent 80%),linear-gradient(0deg,#0b201f59,transparent 58%)}
+#chapters{display:grid;gap:6px}
+#chapters>div{display:grid;grid-template-columns:20px 1fr auto auto;gap:9px;align-items:center;padding:8px 0;border-top:1px solid #ffffff20}
+#chapters button{font-size:14px;padding:7px 10px}
+#chapters b{color:#ffcb73}
+#veil.chapters #panel,#veil.journal #panel{width:min(670px,100%)}
+.collection{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.collection>div{padding:12px;background:#0d2f29;border-radius:12px;font-size:14px}
+.collection span{display:block;font-size:13px;margin-top:3px}
+.collection .found b{color:#ffcd6d}
+.collection .locked{color:#bfd2c5}
+@media(max-height:700px){.stamp{display:none}.title .sub{margin-bottom:20px}}
+@media(max-width:600px){
+ .collection{grid-template-columns:1fr}
+ #chapters>div{grid-template-columns:18px 1fr auto;font-size:14px;gap:5px}
+ #chapters span{grid-column:2/4}
+ #chapters button{font-size:13px}
+ #chapters button.secondary{grid-column:2}
+ .title .actions{gap:7px}
+ #veil.title{background:linear-gradient(90deg,#08201de8,#0e342ca8 68%,#08201d52)}
+}
+@media(max-height:520px){.title .actions{max-width:560px}.title .sub{margin:2px 0}.title h1{margin-bottom:6px}.title button{padding:8px 12px;font-size:14px}}
 </style></head>
-<body><canvas id="view"></canvas><div id="ui" hidden>
+<body><div id="seal" hidden role="status"></div>
+<div id="photobar" hidden>
+<label>Масштаб <input type="range" min="23" max="78" value="56" id="zoom" style="direction:rtl"></label>
+<button id="snap">Снять открытку</button>
+<button id="backphoto" class="secondary">Назад</button></div>
+<canvas id="view"></canvas><div id="ui" hidden>
 <div id="agenda"><div id="day" class="eyebrow"></div><div id="mission"></div><div id="hint"></div></div>
 <div id="nav"><button id="auto">Идти</button><button id="mapbtn">Карта</button><button id="pause">II</button></div>
 <div id="aim"><span id="arrow">↑</span><span id="dist"></span></div>
