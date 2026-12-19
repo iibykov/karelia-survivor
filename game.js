@@ -458,7 +458,7 @@ function goFish(){
 }
 function fishTick(){
  const m=match,was=m.biting
- m.tick(dt)
+ m.tick(dt*(prefs.easy&&!m.hooked?.67:1))
  if(m.biting&&!was&&!m.hooked)tone(760,.19,.09,1280)
  $('#tips').hidden=false
  $('.zone').style.left='0%'
@@ -491,7 +491,7 @@ function towTick(){
  const force=aKey('KeyD','ArrowRight')-aKey('KeyA','ArrowLeft')+(m.held>0?m.side:0)
  m.held-=dt
  m.stay+=dt
- const current=sin(m.stay*1.5)*.81+.45
+ const current=(sin(m.stay*1.5)*.81+.45)*(prefs.easy?.58:1)
  m.vel+=(current+force*3.4-m.vel*2.7)*dt
  m.lean=cl(m.lean+m.vel*dt,-1,1)
  const p=m.buoys[0],distance=D(p)
@@ -526,7 +526,7 @@ function balanceTick(){
  const m=match
  const force=aKey('KeyD','ArrowRight')-aKey('KeyA','ArrowLeft')+(m.held>0?m.side:0)
  m.held-=dt
- m.vel+=(sin(m.stay*2.67)*1.36+.7*sin(m.stay*4.2)+m.lean*.82+force*4.6-m.vel*2.4)*dt
+ m.vel+=((sin(m.stay*2.67)*1.36+.7*sin(m.stay*4.2)+m.lean*.82)*(prefs.easy?.52:1)+force*4.6-m.vel*2.4)*dt
  m.lean=cl(m.lean+m.vel*dt,-1,1)
  if(abs(m.lean)>.87){m.lean=.05;m.vel=0;m.stay=0;tone(175,.31,.16,44);$('#barname').textContent='Плеск! Выравнивай доску'}
  else {m.stay+=dt;$('#barname').textContent=abs(m.lean)>.38?(m.lean>0?'Все левее!':'Все правее!'):'Баланс · держись в зелёной зоне'}
@@ -552,7 +552,7 @@ const days=[
  [['Снова на воду','У ребят барахлит мотор.',pier,'Завести Чих Пыха'],['Второй мотор встал','Подойти к голубой лодке.',[-310,-481],'Взяться за цепь'],['Неквалифицированная работа','Везём вторую лодку до поворота. Дальше — вдвоём за цепь.',[-274,-204],'Перехватить цепь'],['Медленно к берегу','Довести обе лодки до стоянки.',launch,'Выгрузиться']],
  [['Кто здесь хозяйничал?','Ржавый зовёт посмотреть на стол.',stove,'Осмотреть припасы'],['Магия сладкого','Осталось проверить пикап.',car,'Поискать «Пикник»'],['Последний вечер','Поделить один батончик на всю компанию.',fire,'Разделить поровну']]
 ]
-let progress={day:0,stage:0,x:-10,z:-1,yaw:1.91,aboard:false,evening:false},prefs={player:5,eco:false,sound:true,tease:true,absurd:true,rough:false,drink:true}
+let progress={day:0,stage:0,x:-10,z:-1,yaw:1.91,aboard:false,evening:false},prefs={player:5,easy:false,eco:false,sound:true,tease:true,absurd:true,rough:false,drink:true}
 let state={...progress},mode='title',back='play',t=0,dt=0,stepT=0,camTilt=.26,cameraYaw=1.38,walking=0,joy=[0,0],keys={},drag=null,auto=false,route=[],toastEnd=0,match=null,wet=false,ctx,anchorAudio,ambient=0
 let storage=true, mixSound
 function read(k,def){try{return JSON.parse(localStorage.getItem('shal6'+k))??def}catch{return def}}
@@ -591,6 +591,8 @@ function setMode(m){
    camera.fov=56;camera.updateProjectionMatrix()
    $('#zoom').value=56;$('#photobar').hidden=true
  }
+ $('#reticle').hidden=!match?.shoot
+ $('.track').hidden=!!match?.shoot
  mode=m;$('#roads').hidden=m!=='drive';$('#lean').hidden=!(m==='minigame'&&match?.balance);$('#ui').hidden=!['play','minigame'].includes(m);$('#veil').hidden=m==='drive'||m==='photo'||!$('#ui').hidden;$('#veil').className=m==='title'?'title':''
  $('#meters').hidden=m!=='minigame';$('#touch').hidden=!touch||!!match?.balance;$('#stick').hidden=m==='minigame';$('#ui').classList.toggle('mini',m==='minigame');$('#legend').hidden=touch
  keys={};drag=null;resetStick();if(m!=='play')stopAuto()
@@ -762,7 +764,7 @@ function intro(){
 function help(){return touch?'Слева движение, справа проводи пальцем для обзора. Нажми ладонь для действия. «Идти» ведёт к цели.':'WASD или стрелки — движение, Shift — бег. Для обзора веди мышью с зажатой кнопкой. E — действие, F — идти к цели, M — карта, Esc — пауза.'}
 function settings(ret){
  back=ret===title?'title':'pause'
- const labels=[['sound','Звуки'],['eco','Лёгкая графика'],['tease','Дружеские подколы'],['absurd','Абсурд'],['rough','Крепкие выражения'],['drink','Упоминания алкоголя']]
+ const labels=[['sound','Звуки'],['eco','Лёгкая графика'],['easy','Облегчить мини-игры'],['tease','Дружеские подколы'],['absurd','Абсурд'],['rough','Крепкие выражения'],['drink','Упоминания алкоголя']]
  panel('Тон поездки','Настройки',labels.map(([k,name])=>'<label>'+name+'<input id="opt'+k+'" type="checkbox" '+(prefs[k]?'checked':'')+'></label>').join('')+'<small>Истории собраны из ваших поездок. В игровых диалогах есть вымышленные фразы.</small>',[['Готово',ret]],'settings')
  labels.forEach(([k])=>$('#opt'+k).onchange=e=>{prefs[k]=e.target.checked;write('options',prefs);if(!prefs.sound)anchorAudio?.pause()})
 }
@@ -796,6 +798,7 @@ function next(line){
  if(d===2&&n===1)changePosition([beachWater[0]+3,beachWater[1]+6],pi/2);if(d===2&&n===2)changePosition(beachWater,pi/2)
  state.stage++
  if(state.stage===days[d].length)state.evening=true
+ if(at(3,4))line='Вместе к ручью. Не отстаём.'
  chime();checkpoint();resume();if(line)notify(line,5)
 }
 function story(title,body,line){panel('День '+(state.day+1)+' · '+titles[state.day],title,'<p>'+body+'</p>',[['Дальше',()=>next(line)]])}
@@ -807,7 +810,7 @@ const chats=['А если мотор Большой Чих Пых, то я те�
 function sleep(){
  const id=state.player,day=state.day
  const line=prefs.tease?(roomB(id)?chats[day]:nightA[day]):'Обсуждаем день. Никто не спешит засыпать.'
- const echo=state.retort?'<small>Уже в темноте кто-то снова повторяет за ужином сказанное тобой «'+state.retort+'»</small>':''
+ const echo=state.retort&&prefs.tease?'<small>Кто-то снова повторяет твою реплику за ужином. «'+state.retort.text+'»</small>':''
  const body='<p>'+line+'</p>'+echo
  if(state.replay){
    panel(room(id)+' · Отбой','День пройден',body,[['Выбрать день',chapters],['В меню',title]])
@@ -827,12 +830,55 @@ function anchor(isRock){
  [['Остаёмся',()=>isRock?next('Брякнуло! Вот здесь и ловим.'):notifyRetry()],['Ищем дальше',()=>!isRock?next('Ил. Тут нам ничего не светит.'):notifyRetry()],['Повторить',()=>anchor(isRock)],['Подпись',()=>$('#subtitle').textContent=msg]])
  function notifyRetry(){ $('#subtitle').textContent=msg+' Подумай ещё раз.'}
 }
+const pellet=group()
+blob(0,0,0,.052,.052,.052,0xecc775)
+flush(pellet)
+function shootGame(){
+ match={shoot:true,phase:0,aim:7.95,down:[false,false,false],flight:0,misses:0}
+ setMode('minigame')
+ $('#reticle').hidden=false
+ $('#barname').textContent='Банки · 0 из 3'
+ $('#score').textContent=touch?'Коснись банки':'Клик по банке или E, когда прицел на цели'
+ $('#tips').hidden=false
+ $('#use').textContent='Выстрел'
+}
+function shoot(x=match.aim,y=Y+1.6){
+ const m=match
+ if(m.flight>0)return
+ m.aim=cl(x,5.87,10.03);m.height=cl(y,Y+.72,Y+2.36)
+ m.target=cans.findIndex((can,i)=>!m.down[i]&&abs(x-can.position.x)<.26&&abs(y-Y-1.6)<.33)
+ m.flight=.32
+ tone(420,.12,.064,87)
+}
+function shootTick(){
+ const m=match
+ if(m.flight>0){
+   m.flight=max(0,m.flight-dt)
+   if(m.flight<=0){
+     if(m.target<0){
+       m.misses++
+       $('#barname').textContent=prefs.tease?pick(['Да, вообще мимо. Ничего.','Я пока не понял, как целиться.','Банка не пострадала.']):'Мимо! Попробуй ещё раз.'
+     }else{
+       m.down[m.target]=t;tone(1150,.18,.091,475)
+       const hits=m.down.filter(Boolean).length
+       $('#barname').textContent='Банки · '+hits+' из 3'
+       if(hits===3){
+         match=null
+         story('Государственные испытания',prefs.tease?'«Я пока не понял, как целиться». — «Никто не понял». Все три банки на земле. Промахов за турнир — '+m.misses+'.':'Сбиты все три банки. Пора за грибами.')
+       }
+     }
+   }
+ }else{
+   m.phase+=dt*(prefs.easy?.77:1.28)
+   m.aim=7.95+1.62*sin(m.phase)
+ }
+}
 function minigame(name,n,end,speed=2){
  match={name,n,goal:n,end,speed,phase:0,value:0,center:.5,span:.16,wait:.23}
  setMode('minigame');$('#barname').textContent=name;$('#speech').hidden=true
 }
 function barTick(){
- const m=match;m.phase+=dt*m.speed;m.wait-=dt;m.value=.5-.482*cos(m.phase)
+ const m=match;m.phase+=dt*m.speed*(prefs.easy?.7:1);m.wait-=dt;m.value=.5-.482*cos(m.phase)
  $('.zone').style.left=((m.center-m.span)*100)+'%';$('.zone').style.width=m.span*200+'%';$('.hand').style.left=(m.value*100)+'%'
  $('#score').textContent=m.n+' ост. · '+(touch?'Нажми ладонь':'E или пробел')+' в зелёной зоне'
  $('#tips').hidden=false;$('#use').textContent='Сейчас!'
@@ -886,7 +932,7 @@ function supper(meal,joke){
  const other=speaker===me?(me===5?4:5):speaker
  const back=()=>supper(meal,joke)
  function answer([q,r]){
-   state.retort=q
+   state.retort={id:me,text:q}
    panel('У костра · Вечер '+(d+1),'Слово за слово',exchange(me,q)+exchange(other,r),
      [['К хижинам',()=>next()],['Поговорить с ребятами',()=>company(back)],['Ответить иначе',back]])
  }
@@ -897,7 +943,7 @@ function supper(meal,joke){
   [...choices,['Поговорить с ребятами',()=>company(back)],['К хижинам',()=>next()]])
 }
 function interact(){
- if(mode==='minigame'){if(match.fish){reel();return}if(match.balance){match.side=match.lean>0?-1:1;match.held=.22}else hit();return}
+ if(mode==='minigame'){if(match.shoot){shoot();return}if(match.fish){reel();return}if(match.balance){match.side=match.lean>0?-1:1;match.held=.22}else hit();return}
  if(mode!=='play')return
  if(D(target())>radius()){
   if(nearDog()){earn('dog');notify('Тайга виляет хвостом.');tone(190,.16,.12,80);return}
@@ -929,7 +975,7 @@ function interact(){
  case '3-3':panel('Ржавый кричит','Медведь!','<p>Так вот что за звук. За боровиной тяжело дышит медведь. Иваныч и Ржавый тянутся за фальшфейерами. Чих стоит спиной. Вадим ниже остальных и пытается побежать.</p>',[[state.player===3?'Подойти к ребятам':'Окликнуть Вадима',()=>story('Все рядом','Вадим подошёл к вам. Медведя уже не видно. Вместе отходим с криками к пересохшему ручью.')]]);break
  case '3-4':minigame(state.player===0?'Бросай стакан, цепляйся за ребят!':'Стакан летит прочь! Вытащи Чиха',3,()=>story('По пояс','Трое перескочили ручей. Чих провалился почти по пояс и отбросил стакан, чтобы освободить руки. Вместе вытягиваем Диму.','Теперь к знакомой тропе.'),2.3);break
  case '3-5':tone(1400,.5,.055,1800);next('Тропа от лодок. До лагеря рукой подать.');break
- case '4-0':minigame('Рогатка · сбей три банки',3,()=>next('Три из трёх банок на земле. Теперь за грибами.'),2.65);break
+ case '4-0':shootGame();break
  case '4-1':mushrooms();break
  case '4-2':next('Несём воду на кухню.');break
  case '4-3':kitchen();break
@@ -978,10 +1024,17 @@ function navigate(){
 function mapView(){
  const path=(arr)=>arr.map(a=>a.join(',')).join(' ')
  let p=target(),x=state.x,z=state.z
- const close=!state.aboard&&hypot(...p)<200&&hypot(x,z)<200
+ const close=!state.aboard&&[p,[x,z]].every(([u,v])=>u> -165&&u<46&&v> -90&&v<40)
  const view=close?'-175 -100 231 148':'-1490 -1010 1880 1200',r=close?3.2:22,fs=close?7:53
  let map='<svg viewBox="'+view+'" style="background:#638561" font-family="Arial" fill="#fffdf3"><polygon fill="#256879" points="'+path([...E,...W.slice().reverse()].map(([z,x])=>[x,z]))+'"/><polyline fill="none" points="'+path(trail)+'" stroke="#f4d0a4" stroke-width="'+(close?2:10)+'"/>'
- for(let [a,b,name] of (close?[[-155,-64,'Лодки'],[-17,-25,'Лагерь'],[-45,21,'Корпус Б']]:[[-1440,-862,'Пляж'],[-607,-842,'Камни'],[-13,-325,'Лес'],[-128,97,'Лагерь']]))map+='<text x="'+a+'" y="'+b+'" font-size="'+fs+'">'+name+'</text>'
+ if(!close){
+    for(const [trailPoints,col] of [[berry,'#c7df8a'],[[launch,...boatway,bay,beachWater],'#b5dfef']]){
+      map+='<polyline fill="none" points="'+path(trailPoints)+'" stroke="'+col+'" stroke-width="6" stroke-dasharray="14 12"/>'
+    }
+ }else{
+    map+='<rect x="-11" y="5" width="7" height="5" fill="#9c5338"/><rect x="5" y="5" width="8" height="5" fill="#deac6c"/>'
+ }
+ for(let [a,b,name] of (close?[[-155,-64,'Лодки'],[-17,-25,'Лагерь'],[-40,21,'Корпус Б'],[5,21,'Корпус А']]:[[-1440,-862,'Пляж'],[-607,-842,'Камни'],[-13,-325,'Лес'],[-128,97,'Лагерь']]))map+='<text x="'+a+'" y="'+b+'" font-size="'+fs+'">'+name+'</text>'
  map+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+r*1.6+'" stroke="#543" fill="#ffc354"/><circle cx="'+x+'" cy="'+z+'" r="'+r+'" fill="#fff" stroke="#154233"/></svg>'
  panel('Карта · Север сверху',stage()[0],map+'<small>Белая точка — ты, золотая — цель. По прямой ещё '+Math.round(D(p))+' м. Путь от лагеря к озеру частично восстановлен по памяти.</small>',[['Продолжить',resume],['Вести к цели',()=>{resume();navigate()}]],'map')
 }
@@ -991,7 +1044,14 @@ function stick(e){let r=$('#stick').getBoundingClientRect(),x=e.clientX-r.left-r
 $('#stick').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);stick(e)}
 $('#stick').onpointermove=e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))stick(e)}
 $('#stick').onlostpointercapture=resetStick
-canvas.onpointerdown=e=>{if(mode==='play'||mode==='photo'){canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}}
+canvas.onpointerdown=e=>{
+ if(match?.shoot){
+   const ray=new T.Raycaster(),p=new V()
+   ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)
+   if(ray.ray.intersectPlane(new T.Plane(new V(0,0,1),2.36),p))shoot(p.x,p.y)
+   return
+ }
+ if(mode==='play'||mode==='photo'){canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}}
 canvas.onpointermove=e=>{if(!drag)return;cameraYaw-=(e.clientX-drag[0])*.006;camTilt=cl(camTilt+(e.clientY-drag[1])*.004,-.06,1.04);drag=[e.clientX,e.clientY]}
 canvas.onlostpointercapture=()=>drag=null
 $('#tap').onclick=$('#use').onclick=interact
@@ -1039,7 +1099,7 @@ function updateHud(){
  $('#mission').textContent=name;$('#hint').textContent=desc
  $('#dist').textContent=Math.round(len)+' м'
  $('#agenda').hidden=mode==='minigame'&&!!(match?.fish||match?.tug)
- $('#aim').hidden=len<radius()||mode==='minigame'
+ $('#aim').hidden=state.free||len<radius()||mode==='minigame'
  $('#arrow').style.transform='rotate('+(cameraYaw-Math.atan2(p[0]-state.x,p[1]-state.z))+'rad)'
  $('#speech').hidden=toastEnd<t||mode==='minigame'||at(2,2)
  $('#legend').textContent=mode==='minigame'?'Esc · отменить попытку':'WASD · ходить    /    мышь · обзор    /    E · действие    /    F · маршрут    /    M · карта'
@@ -1179,10 +1239,26 @@ function stepScene(){
   catchFish.position.set(x+sin(state.yaw)*reach+cos(state.yaw)*.82,.04+abs(sin(t*4))*.28,z+cos(state.yaw)*reach-sin(state.yaw)*.82)
   catchFish.rotation.set(t*4,state.yaw,0)
  }
- const shots=at(4,0)&&!!match
+ const shots=!!match?.shoot
  sling.visible=shots
- cans.forEach((can,i)=>{can.visible=day<4||at(4,0)&&(!shots||i>=3-match.n)})
- if(shots){sling.position.set(6.6+1.35*(3-match.n)+(match.value-match.center)*2,Y+.91,.67);hero.visible=false}
+ pellet.visible=shots&&match.flight>0
+ cans.forEach((can,i)=>{
+   can.visible=day<4||at(4,0)
+   const start=shots&&match.down[i]
+   const elapsed=start?cl(t-start,0,.81):0
+   can.rotation.x=elapsed*9.65
+   can.position.set(6.6+i*1.35,Y+max(.17,1.6+elapsed*1.92-5.3*elapsed*elapsed),-2.36-elapsed*1.09)
+ })
+ if(shots){
+   hero.visible=false
+   const start=new V(7.95+(match.aim-7.95)*.18,Y+1.61,.77)
+   sling.position.copy(start);sling.position.y-=.53
+   if(pellet.visible){
+     const u=1-match.flight/.32
+     pellet.position.copy(start).lerp(new V(match.aim,match.height,-2.36),u)
+     pellet.position.y+=.36*sin(u*pi)
+   }
+ }
  cup.visible=at(3,4)&&!!match&&match.phase<4
  if(cup.visible){const k=match.phase/4;cup.position.set(61+k*4,height(61,-166)+.4+3*sin(pi*k),-166);cup.rotation.z=k*13}
 
@@ -1270,7 +1346,7 @@ function stepScene(){
  }
  fireLight.intensity=(state.evening?28:10)+3*sin(10*t)
  waterMat.uniforms.time.value=t
- const p=target();marker.position.set(p[0],(aboard?0:height(...p))+(at(0,0)?1.9:2.6)+sin(t*2)*.16,p[1]);marker.visible=mode!=='photo'&&!match&&!intro&&!at(2,2)&&!(at(6,0)&&D(stove)<4.4)&&!bear.visible&&D(p)>radius()*.8;marker.rotation.y=t*1.75
+ const p=target();marker.position.set(p[0],(aboard?0:height(...p))+(at(0,0)?1.9:2.6)+sin(t*2)*.16,p[1]);marker.visible=!state.free&&mode!=='photo'&&!match&&!intro&&!at(2,2)&&!(at(6,0)&&D(stove)<4.4)&&!bear.visible&&D(p)>radius()*.8;marker.rotation.y=t*1.75
  truck.visible=pits.visible=!!journey
  scraps.visible=at(6,0)
  if(!scraps.visible)scattered=null
@@ -1310,7 +1386,14 @@ function stepScene(){
    for(const c of cabins)if(abs(cx-c.position.x)<3.45&&abs(cz-c.position.z)<2.88){cx=x-sin(yaw)*1.5;cz=z-cos(yaw)*1.5;cy=y+2.16}
    cy=max(cy,height(cx,cz)+1.28)
   }
-  if(shots){camera.position.set(7.98,Y+1.91,2.6);camera.lookAt(7.98,Y+1.51,-2.35)}
+  if(shots){
+    camera.position.set(7.95,Y+1.98,max(2.6,4.0/camera.aspect-2.36))
+    camera.lookAt(7.95,Y+1.18,-2.35)
+    camera.updateMatrixWorld()
+    const aimPoint=new V(match.aim,Y+1.6,-2.36).project(camera)
+    $('#reticle').style.left=(aimPoint.x+1)*50+'%'
+    $('#reticle').style.top=(1-aimPoint.y)*50+'%'
+  }
   else if(match?.fish){
     const f=state.yaw
     camera.position.set(x+fx*2.6+fz*4,2.38,z+fz*2.6-fx*4)
@@ -1326,7 +1409,7 @@ function stepScene(){
 }
 let last=performance.now()
 function tickRound(){
- if(match.tug)towTick();else if(match.fish)fishTick();else if(match.balance)balanceTick();else barTick()
+ if(match.shoot)shootTick();else if(match.tug)towTick();else if(match.fish)fishTick();else if(match.balance)balanceTick();else barTick()
 }
 function run(now){
  dt=min(.064,(now-last)/1000);last=now;t+=dt

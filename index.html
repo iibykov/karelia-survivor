@@ -141,6 +141,9 @@ input{width:23px;height:23px;accent-color:#ffc861}
 .speech b{display:block;color:#ffcf80;font-size:13px;margin:0 0 4px}
 #panel .actions button{text-wrap:balance}
 @media(max-width:500px){.speech img{width:46px;height:46px}.speech{font-size:15px}}
+#reticle{position:absolute;width:34px;height:34px;border-radius:50%;border:2px solid #fff9d1;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #1a332f88,inset 0 0 0 1px #1a332f88}
+#reticle:after{content:'';position:absolute;inset:43%;border-radius:50%;background:#ffdf72;box-shadow:0 0 4px #000}
+@media(min-width:1000px){.mini #meters{bottom:108px}}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>
@@ -148,7 +151,7 @@ input{width:23px;height:23px;accent-color:#ffc861}
 <button id="snap">Снять открытку</button>
 <button id="backphoto" class="secondary">Назад</button></div>
 <canvas id="view"></canvas><div id="ui" hidden>
-<div id="agenda"><div id="day" class="eyebrow"></div><div id="mission"></div><div id="hint"></div></div>
+<div id="reticle" hidden></div><div id="agenda"><div id="day" class="eyebrow"></div><div id="mission"></div><div id="hint"></div></div>
 <div id="nav"><button id="auto">Идти</button><button id="mapbtn">Карта</button><button id="pause">II</button></div>
 <div id="aim"><span id="arrow">↑</span><span id="dist"></span></div>
 <div id="speech" hidden></div><div id="tips" hidden><button id="use"></button></div><div id="legend"></div>

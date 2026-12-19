@@ -51,7 +51,9 @@ function playWeek(id){
        tickRound()
        if(n%35===3)stepScene()
        if(!match||match.balance)continue
-       if(match.fish){
+       if(match.shoot){
+         if(!match.flight&&cans.some((can,i)=>!match.down[i]&&Math.abs(match.aim-can.position.x)<.2))interact()
+       }else if(match.fish){
          if(match.hooked?match.value<.47:match.biting)interact()
        }else if(Math.abs(match.value-match.center)<.112)interact()
      }
