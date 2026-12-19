@@ -6,6 +6,10 @@
   "name": "karelia",
   "private": true,
   "scripts": {
-    "build": "node build.cjs"
+    "build": "node build.cjs",
+    "test": "node test.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
   }
 }

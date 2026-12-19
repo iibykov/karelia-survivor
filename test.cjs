@@ -1,0 +1,103 @@
+const fs=require('node:fs')
+const assert=require('node:assert/strict')
+const {chromium}=require('playwright-core')
+
+// Compile the driver only in memory. It never ships in the offline game.
+function playWeek(){
+ prefs.sound=false
+ const clickFirst=()=>document.querySelector('.actions button').click()
+ const fail=why=>{throw Error(why+' '+JSON.stringify([mode,stage(),state]))}
+ drive()
+ for(let n=0;n<900&&journey;n++){
+   dt=.04
+   const pit=ruts[journey.i]
+   if(pit)journey.lane=pit[0]
+   driveTick()
+ }
+ if(journey||!document.querySelector('#panel').textContent.includes('7 из 7'))fail('road')
+ clickFirst()
+ clickFirst()
+ let visits=Array(7).fill(0),rounds=0
+ for(let j=0;j<175;j++){
+   if(mode==='finish')return {visits,rounds}
+   if(mode==='minigame'){
+     rounds++
+     let n=0
+     while(mode==='minigame'&&n++<1700){
+       dt=.04;t+=dt
+       keys={}
+       if(match.balance){
+         const v=match.lean+match.vel*.43
+         if(v>.08)keys.ArrowLeft=1
+         if(v<-.08)keys.ArrowRight=1
+       }
+       tickRound()
+       if(n%35===3)stepScene()
+       if(!match||match.balance)continue
+       if(match.fish){
+         if(match.hooked?match.value<.47:match.biting)interact()
+       }else if(Math.abs(match.value-match.center)<.112)interact()
+     }
+     keys={}
+     if(n>=1700)fail('mini')
+     continue
+   }
+   if(mode==='story'){
+     if(document.querySelector('#berries')){
+       Array.from(document.querySelectorAll('.bluefruit')).slice(0,8).forEach(b=>b.click())
+       continue
+     }
+     if(document.querySelector('#moss')){
+       document.querySelectorAll('.cap').forEach(b=>b.click())
+       continue
+     }
+     if(document.querySelector('#company')){
+       document.querySelectorAll('#company button').forEach(b=>{for(let k=0;k<3;k++)b.click()})
+       continue
+     }
+     if(document.querySelector('#kettle')){
+       for(const name of ['Вода','Огонь','Картошка','Лисички','Соль','Укроп']){
+         Array.from(document.querySelectorAll('.ingredients button')).find(b=>b.textContent===name).click()
+       }
+       continue
+     }
+     const btns=document.querySelectorAll('.actions button')
+     btns[btns.length>1&&(at(1,2)||at(6,1))?1:0].click()
+     continue
+   }
+   if(mode!=='play')fail('mode')
+   const p=target()
+   if(D(p)>radius())navigate()
+   let n=0
+   while(auto&&n++<3000){
+     dt=.044;t+=dt;move()
+     if(!Number.isFinite(state.x+state.z))fail('NaN')
+   }
+   if(n>=3000||D(p)>radius())fail('stuck')
+   stepScene();updateHud()
+   visits[state.day]++
+   interact()
+ }
+ fail('loop')
+}
+
+async function main(){
+ const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()
+ const js=require('esbuild').buildSync({stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
+ const html=fs.readFileSync('index.html','utf8').replace('/*BUNDLE*/',()=>js.replace(/<\/script/gi,'<\\/script'))
+ const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
+   headless:true,args:['--enable-unsafe-swiftshader','--mute-audio']})
+ try {
+   const page=await browser.newPage({viewport:{width:980,height:622}})
+   const errors=[]
+   page.on('pageerror',e=>errors.push(e.message))
+   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+   await page.route('https://game.test/**',r=>r.fulfill({contentType:'text/html',body:html}))
+   await page.goto('https://game.test/')
+   const result=await page.evaluate(()=>window.playWeek())
+   assert.deepEqual(result.visits,[5,8,6,8,6,6,5])
+   assert.deepEqual(errors,[])
+   console.log('Seven days complete',result)
+ }finally{await browser.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})
