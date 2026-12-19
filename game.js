@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {shoreHeight,forestFloor,growBanks} from './terrain.js'
 import sounds from './audio.json'
 const $=s=>document.querySelector(s),pi=Math.PI,TA=pi*2,{sin,cos,hypot,min,max,abs,sqrt}=Math,cl=(a,l,h)=>max(l,min(h,a)),lerp=(a,b,k)=>a+(b-a)*k,V=T.Vector3,C=T.Color
 let seed=31412
@@ -56,12 +57,13 @@ function height(x,z){
  const d=land(x,z),r=hypot(x,z)
  if(d<0)return max(-3,d*.4)
  const hump=sin(x*.07)*cos(z*.044)*.9+cos(z*.11+x*.15)*.29+sin(z*.023-x*.017)*1.4
- return min(1,d/70)*(6.6+hump*cl((r-18)/20,0,1))+min(1.3,d*.25)
+ const y=min(1,d/70)*(6.6+hump*cl((r-18)/20,0,1))+min(1.3,d*.25)
+ return x< -85&&d<54?shoreHeight(x,z,d,y):y
 }
 function pathD(x,z,path){let d=1e5;for(let i=1;i<path.length;i++){let [a,b]=path[i-1],dx=path[i][0]-a,dz=path[i][1]-b,t=cl(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz),0,1);d=min(d,hypot(x-a-dx*t,z-b-dz*t))}return d}
 const clearing=(x,z)=>min(pathD(x,z,trail)-1.75,pathD(x,z,berry)-1.4,hypot(x,z*1.14)-16,abs(z+5)-2.5+max(0,-x,x-110),hypot(x-168,z+277)-12)
 function ground(x,z){const d=land(x,z),r=clearing(x,z)
- const c=d<3?0xc2aa74:r<0?(r<-3?0xb39763:0xae9563):r<2?0x8e984a:pick([0x6a8547,0x738945,0x698245,0x5c773b])
+ const c=d<3?(x< -300&&z> -180?0x536436:0xc2aa74):r<0?(r<-3?0xb39763:0xae9563):r<2?0x8e984a:pick([0x6a8547,0x738945,0x698245,0x5c773b])
  return new C(c).multiplyScalar(.86+.24*rand())}
 function meshPatch(x0,x1,z0,z1,step){
  for(let z=z0;z<z1;z+=step)for(let x=x0;x<x1;x+=step){
@@ -69,19 +71,32 @@ function meshPatch(x0,x1,z0,z1,step){
   if(max(a[1],b[1],c[1],d[1])<0)continue
   const co=ground(x+step/2,z+step/2)
   tri(a,c,b,co);tri(c,d,b,co.multiplyScalar(.94+rand()*.1))
- }flush(scene,false)
+ }flush(scene,false,step===2?forestFloor(mat,edge,pathD,trail):mat)
 }
 meshPatch(-260,300,-340,100,2)
 meshPatch(-1780,-260,-340,100,10)
 meshPatch(-1780,300,-1480,-340,10)
 meshPatch(-1780,300,100,400,10)
-const waterMat=new T.ShaderMaterial({uniforms:{time:{value:0},tint:{value:new C('#478d9a')}},vertexShader:`varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,fragmentShader:`varying vec3 p;uniform float time;uniform vec3 tint;
+const waterMat=new T.ShaderMaterial({uniforms:{time:{value:0},boats:{value:[new T.Vector4(),new T.Vector4()]},tint:{value:new C('#478d9a')}},vertexShader:`varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,fragmentShader:`varying vec3 p;uniform float time;uniform vec3 tint;uniform vec4 boats[2];
 void main(){
 vec3 dir=normalize(cameraPosition-p);
 float a=sin(p.z*3.+sin(p.x*1.3+time)*2.+time*2.7)+sin(p.z*2.2+p.x*.85-time*1.8)+.6*sin(p.z*7.+p.x*3.3-time*2.);
 float glint=smoothstep(1.85,2.44,a);float d=length(cameraPosition-p);
 vec3 color=mix(tint*.55,tint*1.65,clamp(1.-dir.y*3.+a*.12,0.,1.));color+=vec3(.8,.89,.93)*glint*(.3+pow(max(0.,dot(dir,normalize(vec3(1.,.1,.52)))),22.)*2.4);
 color=mix(color,tint*1.3,smoothstep(52.,350.,d)*.8);
+float bay=1.-smoothstep(42.,116.,length(p.xz-vec2(-143.,-41.)));
+float ripple=.5+.5*sin(p.z*7.7+p.x*3.2+a*3.+time*.8);
+vec3 tea=mix(vec3(.026,.034,.024),tint*vec3(.94,.8,.82),pow(1.-dir.y,3.8));
+tea*=.86+.028*a+.06*ripple;
+tea+=vec3(.31,.28,.18)*glint*ripple*.65;
+color=mix(color,tea,bay);
+for (int i=0;i<2;i++){
+  vec2 q=p.xz-boats[i].xy;
+  vec2 f=boats[i].zw;
+  vec2 body=abs(vec2(dot(q,f),dot(q,vec2(f.y,-f.x))));
+  float hull=length(max(body-vec2(1.63,.37),0.));
+  color*=.35+.65*smoothstep(.35,1.32,hull+a*.055);
+}
 gl_FragColor=vec4(color,1.);
 #include <colorspace_fragment>
 }`})
@@ -92,8 +107,34 @@ function pine(x,z,s,near){
  let y=height(x,z)-.16,l=pick([0x225342,0x335d40,0x254d39,0x376548,0x224d43]),k=new C(l)
  if(near)cy(x,y+s*.42,z,s*.022,s*.84,0x654332,7,.54)
  const layers=near?5:3
+ if(!near&&x< -280&&z> -220&&z<110&&sin(x+z)>.07){
+   for(let j=0;j<layers;j++){
+     const a=rand()*TA, r=s*.152
+     blob(x+r*.71*cos(a),y+s*(.22+.19*j),z+r*.71*sin(a),r,r*1.75,r,j%2?0x3b6535:0x52763b,a)
+   }
+   return
+ }
+ const local=near&&x<20&&z> -83&&z<32
+ if(local&&x< -112&&pathD(x,z,trail)<8){
+   // The final few metres open beneath a canopy of deciduous trees.
+   for(let j=0;j<layers;j++){
+     const a=rand()*TA, h=y+s*(.48+j*.08)
+     const X=x+cos(a)*s*.14,Z=z+sin(a)*s*.14
+     bar([x,h-s*.24,z],[X,h,Z],.058,0x554539,5)
+     blob(X,h,Z,s*.165,s*.21,s*.165,j%2?0x688c39:0x50782f,a)
+   }
+   return
+ }
  for(let j=0;j<layers;j++){
   const t=j/layers
+  if(local){
+    const a=rand()*TA,h=y+s*(.43+t*.625),w=s*(.159-t*.107)
+    for(let b=0;b<3;b++){
+      const u=cos(a+b*TA/3),v=sin(a+b*TA/3)
+      cy(x+u*w*.54,h+w*b*.08,z+v*w*.54,w*.71,s*(.29-t*.09),k.clone().multiplyScalar(.69+t*.63+b*.08),6,0,-v*.22,a,u*.22)
+    }
+    continue
+  }
   cy(x,y+s*((near?.32:.12)+t*.7),z,s*(.184-t*.125),s*(near?.33:.56),k.clone().multiplyScalar(.75+t*.78),near?8:5,0,0,rand()*TA)
  }
 }
@@ -141,6 +182,7 @@ for(let i=0;i<2650;i++){
 for(let i=0;i<900;i++){const x=rand()*29-14,z=rand()*25-12;if(hypot(x,z)<12&&rand()<.89)continue
  if(i%2)grass(x,z,12);else blob(x,height(x,z),z,.05+rand()*.09,.03,.067,0x94846b)}
 flush(scene,false)
+const updateBanks=growBanks({scene,mat,tri,bar,blob,flush,height,land,pathD,trail,edge,west:z=>edge(z,W),clock:waterMat.uniforms.time})
 const Y=height(0,0),wood=0x9c5e33,dark=0x543b2d,iron=0x303b40,red=0x994735,light=0xe7be82,cream=0xeddcaa
 const cabins=[]
 function plank(w,h,text,color='#ffdda0'){
@@ -256,6 +298,8 @@ const flames=[],smokes=[]
 for(let i=0;i<9;i++){cy(0,.25,0,.19,.74,i%2?0xff711e:0xffd84a,7,0);let m=flush(scene,false,unlit);m.position.set(sin(i*1.47)*.34,Y+.34,cos(i*1.47)*.32);flames.push(m)}
 for(let i=0;i<9;i++){const material=new T.MeshBasicMaterial({color:0xc9d2c5,transparent:true,opacity:.2,depthWrite:false});const m=new T.Mesh(icos,material);scene.add(m);smokes.push(m)}
 const fireLight=new T.PointLight(0xff9439,13,10);fireLight.position.set(0,Y+1.6,0);scene.add(fireLight)
+const torch=new T.SpotLight(0xffe6be,0,14,.62,.81,1.55)
+scene.add(torch,torch.target)
 const lamp=new T.PointLight(0xffde9f,10,12);lamp.position.set(.5,Y+2,6.8);scene.add(lamp)
 function human(shirt,hair,hat,big,pack){
  const root=group(),body=group(root),feet=[],hands=[]
@@ -669,7 +713,7 @@ function move(){
   while(route.length>1&&D(route[0])<(state.aboard?6:1.15))route.shift()
   dx=route[0][0]-x;dz=route[0][1]-z
   const head=Math.atan2(dx,dz)
-  cameraYaw=smoothAng(cameraYaw,head,cl(dt*3.4,0,1));camTilt=lerp(camTilt,.32,dt*4)
+  cameraYaw=smoothAng(cameraYaw,head,cl(dt*3.4,0,1));camTilt=lerp(camTilt,state.aboard?.32:.2,dt*4)
  }
  const power=min(1,hypot(dx,dz))
  walking=lerp(walking,power,min(1,dt*13));stepT+=dt*walking*10
@@ -712,9 +756,15 @@ function stepScene(){
  tow.visible=!at(2,2)
  if(towing){tow.position.set(x-6.5*sin(state.yaw),.11*sin(t*1.9),z-6.5*cos(state.yaw));tow.rotation.y=state.yaw}
  else if(aboard&&day!==5){
-   const tx=x+6*cos(state.yaw),tz=z-6*sin(state.yaw)
+   // Keep the companion on the cleared side of the inlet on the way home.
+   const offset=target()===launch?-6:6
+   const tx=x+offset*cos(state.yaw),tz=z-offset*sin(state.yaw)
    tow.position.set(cl(tx,edge(tz,W)+3,edge(tz)-3),sin(t*2.6)*.075,tz);tow.rotation.y=state.yaw
  }else{tow.position.set(at(5,1)?-310:-141,0,at(5,1)?-481:-34);tow.rotation.y=-1.52}
+ waterMat.uniforms.boats.value.forEach((v,i)=>{
+   const craft=i?tow:boat
+   v.set(craft.visible?craft.position.x:5000,craft.position.z,sin(craft.rotation.y),cos(craft.rotation.y))
+ })
  board.visible=day===2&&aboard
  board.position.set(beachWater[0]-3,sin(t*3)*.07,beachWater[1]);board.rotation.x=match?.balance?-match.lean*.34:0
  board.rotation.z=.035*sin(t*3)
@@ -772,6 +822,13 @@ function stepScene(){
  bear.position.set(172,height(172,-285),-285);bear.rotation.y=-.43
  flames.forEach((f,i)=>f.scale.y=.7+.46*sin(8*t+i*3)+.24*sin(13*t+i))
  smokes.forEach((f,i)=>{const a=(t*.22+i/9)%1;f.position.set(.17*sin(i+t)+a*.35,Y+.9+3.1*a,a*a*(state.evening?8:2.5));f.scale.setScalar(.14+.58*a);f.material.opacity=.29*(1-a)})
+ // Keep the path legible in the evening, without lighting up the forest.
+ torch.intensity=state.evening&&!aboard&&!intro?48*cl((-x-9)/12,0,1):0
+ if(torch.intensity){
+   const u=sin(cameraYaw),v=cos(cameraYaw)
+   torch.position.set(x+u*.36,y+1.66,z+v*.36)
+   torch.target.position.set(x+u*5,height(x+u*5,z+v*5),z+v*5)
+ }
  fireLight.intensity=(state.evening?28:10)+3*sin(10*t)
  waterMat.uniforms.time.value=t
  const p=target();marker.position.set(p[0],(aboard?0:height(...p))+(at(0,0)?1.9:2.6)+sin(t*2)*.16,p[1]);marker.visible=!intro&&D(p)>radius()*.8;marker.rotation.y=t*1.75
@@ -782,7 +839,7 @@ function stepScene(){
   const sup=at(2,2)
   let yaw=sup?-pi/2:cameraYaw,dist=aboard?10.4:carrying?6.35:5.18,aim=new V(x,y+(aboard?1.4:1.32),z)
   if(sup){camTilt=.24;aim.copy(board.position);aim.y+=innerHeight<520?-.05:.72;dist=max(6.6,4.7/camera.aspect)}
-  if(aboard&&!towing&&!sup&&day!==5){aim.x+=2.6*fz;aim.z-=2.6*fx;dist=max(11,8.6/camera.aspect)}
+  if(aboard&&!towing&&!sup&&day!==5){aim.x+=(tow.position.x-x)*.44;aim.z+=(tow.position.z-z)*.44;dist=max(11,8.6/camera.aspect)}
   if(towing){yaw+=.63;dist=15;aim.x-=fx*3.6;aim.z-=fz*3.6}
   let over=0
   for(const cabin of cabins){
@@ -799,6 +856,7 @@ function stepScene(){
   else if(cup.visible||at(3,4)&&match){camera.position.set(61,height(61,-166)+2.7,-160);camera.lookAt(61,height(61,-166)+1,-166)}
   else {camera.position.set(cx,cy,cz);camera.lookAt(aim)}
  }
+ updateBanks(camera)
  sky.position.copy(camera.position)
 }
 let last=performance.now()
