@@ -1,3 +1,4 @@
+import {stories,evening} from './stories.js'
 import {atmosphere} from './atmosphere.js'
 import {surroundings} from './sound.js'
 import * as T from 'three'
@@ -60,6 +61,7 @@ function height(x,z){
 function pathD(x,z,path){let d=1e5;for(let i=1;i<path.length;i++){let [a,b]=path[i-1],dx=path[i][0]-a,dz=path[i][1]-b,t=cl(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz),0,1);d=min(d,hypot(x-a-dx*t,z-b-dz*t))}return d}
 const clearing=(x,z)=>min(pathD(x,z,trail)-1.75,pathD(x,z,berry)-1.4,hypot(x,z*1.14)-16,abs(z+5)-2.5+max(0,-x,x-110),hypot(x-168,z+277)-12)
 function ground(x,z){const d=land(x,z),r=clearing(x,z)
+ if(x< -1280&&abs(z+790)<49&&d<14)return new C(0xdec594)
  const c=d<3?(x< -300&&z> -180?0x536436:0xc2aa74):r<0?(r<-3?0xb39763:0xae9563):r<2?0x8e984a:pick([0x6a8547,0x738945,0x698245,0x5c773b])
  return new C(x>10&&z< -22&&d>3?0x506738:c).multiplyScalar(.86+.24*rand())}
 function meshPatch(x0,x1,z0,z1,step){
@@ -150,7 +152,7 @@ function cabin(x,z,label,b){
  flush(root)
 }
 cabin(-7,7.8,'КОРПУС Б',true);cabin(9,7,'КОРПУС А',false)
-function vehicle(x,z,color){
+function vehicle(x,z,color,moving=false){
  for(let f of [-1,1])for(let s of [-1,1]){
   const X=x+f*1.53
   cy(X,Y+.49,z+s*.91,.49,.39,0x242526,14,1,pi/2)
@@ -164,7 +166,7 @@ function vehicle(x,z,color){
  for(let s of [-1,1]){box(x-1.6,Y+1.33,z+s*.94,1.8,.41,.13,color);box(x+s*2.51,Y+.62,z,.16,.2,2,iron)}
  box(x-1.62,Y+1.21,z,1.72,.06,1.72,iron);box(x-2.42,Y+1.33,z,.15,.41,1.89,color)
  box(x+2.51,Y+.93,z,.11,.45,.75,iron)
- obstacle(x,z,5,2.2)
+ if(!moving)obstacle(x,z,5,2.2)
 }
 vehicle(3,-8,0x252f35);vehicle(10,-6,0xe4ddca)
 for(let f of [-1,1])for(let k of [-1,1]){
@@ -210,22 +212,106 @@ for(let i=0;i<210;i++){
 }
 
 flush()
+// The last stretch of the approach road uses the same clearing as the walk.
+const truck=group(),pits=group()
+vehicle(0,0,0x252f35,true)
+box(-1.6,Y+1.53,0,1.3,.46,1.46,0x455944)
+for(let z of [-.54,.54])box(-1.6,Y+1.78,z,1.36,.055,.09,cream)
+for(let z of [-.65,.65])box(-2.51,Y+.97,z,.05,.22,.38,red)
+flush(truck)
+const ruts=[[-1,94],[1,84],[1,72],[-1,61],[1,47],[-1,36],[-1,24]]
+for(let [side,x] of ruts){
+ const z=-5+side*.97,y=height(x,z)
+ for(let i=0;i<11;i++){
+   const X=x+cos(i*.571)*1.27,Z=z+sin(i*.571)*.65
+   blob(X,height(X,Z)+.08,Z,.42,.18,.27,0x574431)
+ }
+ blob(x,y+.13,z,1.45,.12,.76,0x56635d)
+}
+flush(pits)
+const flock=[]
+for(let i=0;i<5;i++){
+ const root=group(),wings=[]
+ blob(0,.27,0,.142,.152,.27,0x21232a)
+ blob(0,.405,.165,.135,.135,.132,0x20232b)
+ cy(0,.4,.32,.068,.23,iron,5,0,pi/2)
+ for(let s of [-1,1]){
+  blob(.115*s,.422,.198,.021,.022,.021,cream)
+  bar([s*.07,0,0],[s*.07,.23,.05],.015,iron)
+ }
+ flush(root)
+ for(let s of [-1,1]){
+  const wing=group(root)
+  wing.position.set(s*.083,.31,0)
+  blob(s*.23,0,-.02,.31,.05,.16,0x15181e)
+  for(let n=0;n<4;n++)blob(s*(.48-n*.039),0,.085-n*.079,.19,.023,.042,0x252836,0,n*.14*s)
+  flush(wing);wings.push(wing)
+ }
+ flock.push({root,wings})
+}
+const scraps=group()
+for(let i=0;i<32;i++){
+ const x=sin(i*57)*2.45,z=5.1+cos(i*23)*.95
+ box(x,Y+.058,z,.25,.085,.16,[cream,red,0x477954,light][i%4],i*.1,i*3)
+}
+flush(scraps)
+let scattered=null
 const flames=[],smokes=[]
 for(let i=0;i<9;i++){cy(0,.25,0,.19,.74,i%2?0xff711e:0xffd84a,7,0);let m=flush(scene,false,unlit);m.position.set(sin(i*1.47)*.34,Y+.34,cos(i*1.47)*.32);flames.push(m)}
 const fireLight=new T.PointLight(0xff9439,13,10);fireLight.position.set(0,Y+1.6,0);scene.add(fireLight)
 const torch=new T.SpotLight(0xffe6be,0,14,.62,.81,1.55)
 scene.add(torch,torch.target)
 const lamp=new T.PointLight(0xffde9f,10,12);lamp.position.set(.5,Y+2,6.8);scene.add(lamp)
-function human(shirt,hair,hat,big,pack){
- const root=group(),body=group(root),feet=[],hands=[]
+function human(shirt,hair,hat,big,pack,id=-1){
+ const root=group(),body=group(root),feet=[],hands=[],knees=[]
  const skin=0xe3aa7b,pants=pick([0x384446,0x394857,0x575941])
  cy(0,1.13,0,big?.377:.306,.67,shirt,8,1.08);cy(0,.825,0,.296,.18,pants,8)
- cy(0,1.48,0,.116,.22,skin);blob(0,1.7,.015,.235,.284,.221,skin)
- if(hair)blob(0,1.826,-.021,.249,.174,.235,hair)
- if(big)blob(0,1.58,.116,.216,.147,.117,hair||dark)
- for(let u of [-1,1]){box(.076*u,1.716,.226,.041,.046,.026,0x33211d);blob(u*.226,1.66,0,.04,.061,.03,skin)}
- box(0,1.665,.231,.063,.071,.053,skin)
- if(hat){cy(0,1.93,0,.265,.196,hat,9,.78);cy(0,1.849,.026,.338,.046,hat,11)}
+ const wide=big?.38:.31
+ cy(0,1.48,0,.116,.22,skin)
+ // Neckline, a two-tone shirt print and a canvas belt.
+ cy(0,.866,0,.305,.056,0x42382e,10)
+ box(0,.873,.301,.104,.063,.029,0xb6aea1)
+ cy(0,1.46,0,.18,.036,id===1?cream:shirt)
+ if(id===3){
+   tri([-.155,1.47,.292],[.155,1.47,.292],[0,1.17,.339],skin)
+   for(let side of [-1,1])bar([side*.155,1.47,.294],[0,1.17,.34],.017,cream)
+ }else if(id!==2){
+   const z=wide+.026
+   const field=id===0?0x449a9a:id===1?0xfef1c7:0x26415c
+   box(0,1.193,z,.249,.174,.017,field,0,0,id===1?.36:0)
+   if(id===1)box(0,1.19,z+.016,.118,.074,.025,red,0,0,.36)
+   else{
+     for(let i=0;i<3;i++)tri([-.121+i*.067,1.14,z+.017],[i*.067-.065,1.24+.028*(i%2),z+.017],[.002+i*.067,1.14,z+.017],cream)
+     box(0,1.076,z,.177,.019,.02,cream)
+   }
+ }
+ flush(body)
+ const head=group(body)
+ head.position.y=1.49
+ const beard=big||id===-1
+ blob(0,.21,.015,.243,.287,.228,skin)
+ blob(0,.347,-.045,.256,.168,.246,hair)
+ blob(0,.25,-.11,.231,.191,.164,hair)
+ for(let i=0;i<(id===3?3:7);i++){
+   const a=i/6*2.7+.19
+   blob(.177*cos(a),.403+.017*sin(5*i),.129*sin(a)-.01,.102,id===2?.138:.086,.108,hair)
+ }
+ if(beard)blob(0,.09,.078,.221,big?.169:.117,.18,big?hair:0x825c43)
+ for(let u of [-1,1]){
+   blob(u*.23,.17,0,.047,.07,.039,skin)
+   blob(u*.083,.228,.234,.046,.039,.023,0xfff2d5)
+   blob(u*.082,.229,.25,.022,.031,.015,0x362b25)
+   bar([u*.039,.287,.241],[u*.134,.285+(id===0?.025:-.01),.213],.014,hair)
+   if(big)bar([0,.14,.274],[u*.093,.113,.25],.026,hair)
+   bar([0,.077,.263],[u*.061,.091,.249],.009,0x512e24)
+ }
+ blob(0,.179,.241,.045,.053,.054,0xe29b6c)
+ if(hat){
+   cy(0,.46,0,.274,.197,hat,12,.81)
+   if(id===2)cy(0,.378,.02,.355,.042,hat,13)
+   else {blob(0,.38,.246,.235,.022,.197,hat);box(0,.469,.262,.111,.077,.022,cream,0,0,.35)}
+ }
+ flush(head)
  if(pack){
   box(0,1.2,-.308,.45,.51,.22,0xb85c28);box(0,1.13,-.439,.36,.214,.08,0xf5a239)
   for(let a of [-1,1])box(.165*a,1.28,-.23,.055,.45,.34,0x453731)
@@ -233,18 +319,29 @@ function human(shirt,hair,hat,big,pack){
  flush(body)
  for(const u of [-1,1]){
   let knee=group(body);knee.position.set(.146*u,.81,0)
-  cy(0,-.243,0,.119,.479,pants,7,1.1);cy(0,-.57,0,.116,.36,0x354237,7,1.14)
-  box(0,-.715,.055,.235,.18,.35,0x28372e);flush(knee);feet.push(knee)
+  cy(0,-.188,0,.119,.4,pants,8,1.1);flush(knee);feet.push(knee)
+  const boot=group(knee);boot.position.y=-.373;knees.push(boot)
+  cy(0,-.197,0,.116,.36,0x354237,8,1.14)
+  cy(0,-.05,0,.14,.04,0x59644b)
+  box(0,-.342,.055,.235,.18,.35,0x28372e);flush(boot)
   let hand=group(body);hand.position.set((big?.39:.318)*u,1.393,0)
-  cy(0,-.102,0,.108,.29,shirt,7);cy(0,-.357,0,.083,.27,skin)
+  cy(0,-.102,0,.108,.29,id===3?skin:shirt,7);cy(0,-.357,0,.083,.27,skin)
   blob(0,-.529,.041,.095,.123,.102,skin);flush(hand);hands.push(hand)
  }
- root.userData={feet,hands,body};return root
+ root.userData={feet,hands,body,knees,head,id};return root
 }
-function animateMan(m,phase,amount,carry=false){
- let {feet,hands,body}=m.userData
- body.position.y=abs(sin(phase))*.048*amount
- for(let i=0;i<2;i++){let a=sin(phase+i*pi)*amount;feet[i].rotation.x=a*.62;hands[i].rotation.x=carry?-1.35:-a*.55-.08}
+function animateMan(m,phase,amount,carry=false,sit=false){
+ const {feet,knees,hands,body,head,id}=m.userData
+ body.position.y=sit?-.36:abs(sin(phase))*.048*amount
+ head.rotation.y=.17*sin(t*1.38+id*3)*(1-amount)
+ head.rotation.x=.056*sin(t*1.69+id)
+ body.rotation.z=.017*sin(t*1.42+id)
+ for(let i=0;i<2;i++){
+  const a=sin(phase+i*pi)*amount
+  feet[i].rotation.x=sit?-1.42:a*.62
+  knees[i].rotation.x=sit?1.38:Math.max(0,cos(phase+i*pi))*.58*amount
+  hands[i].rotation.x=carry?-1.35:sit?-.71+.07*sin(t+i):-.55*a-.08+.046*sin(t*2+i+id)
+ }
 }
 const hero=human(0x285472,0x68452e,null,false,true)
 const friends=[
@@ -253,7 +350,7 @@ const friends=[
  ['Ржавый',-4,-3.3,0xa26753,0x743c26,0x242b2a,false,'А у нас случайно пикника нигде не завалялось?'],
  ['Карел',4.6,-4.6,0x8eafbe,0x916337,null,false,'Я на эту майку ещё и кэшбэк получил.'],
  ['СТС',2.9,6.3,0x376057,0x48372b,null,false,'Да-да, я вас внимательно слушаю.']
-].map(([name,x,z,c,h,hat,big,line])=>{let m=human(c,h,hat,big,false);m.position.set(x,Y,z);m.rotation.y=Math.atan2(-x,-z);return {name,x,z,m,line}})
+].map(([name,x,z,c,h,hat,big,line],id)=>{let m=human(c,h,hat,big,false,id);m.position.set(x,Y,z);m.rotation.y=Math.atan2(-x,-z);return {name,x,z,m,line}})
 const dog=group()
 blob(0,.53,0,.26,.28,.5,0x302b29);blob(0,.69,.36,.24,.27,.25,cream)
 blob(0,.86,.46,.245,.242,.235,0x352e2a);blob(0,.8,.659,.14,.113,.144,cream);blob(0,.84,.77,.081,.078,.073,iron)
@@ -261,8 +358,11 @@ for(let k of [-1,1]){
  cy(k*.153,1.074,.44,.104,.235,0x392c25,4,0);blob(.094*k,.9,.662,.046,.047,.03,0x261d17)
  for(let z of [-.29,.28])cy(.136*k,.25,z,.069,.48,cream)
 }
-bar([0,.52,-.33],[0,.98,-.61],.072,0x242729);bar([0,.98,-.61],[0,.99,-.35],.081,cream)
-flush(dog);dog.position.set(-6,Y,1.1)
+flush(dog);bar([0,.52,-.33],[0,.98,-.61],.072,0x242729);bar([0,.98,-.61],[0,.99,-.35],.081,cream)
+flush(dog)
+const tail=group(dog);tail.position.set(0,.52,-.33);tail.add(dog.children[1])
+tail.children[0].position.set(0,-.52,.33)
+dog.position.set(-6,Y,1.1)
 const bear=group()
 blob(0,1.14,0,.71,1.14,.63,0x563623);blob(0,2.24,.04,.56,.53,.53,0x613e28);blob(0,2.11,.48,.31,.23,.25,0xa47046);blob(0,2.17,.69,.14,.1,.09,0x22201d)
 for(let s of [-1,1]){
@@ -392,7 +492,7 @@ function chime(){tone(550,.22);tone(825,.33,.06,825,.1)}
 function notify(line,seconds=4){$('#speech').textContent=line;toastEnd=t+seconds}
 function stopAuto(){auto=false;route=[]}
 function setMode(m){
- mode=m;$('#lean').hidden=!(m==='minigame'&&match?.balance);$('#ui').hidden=!['play','minigame'].includes(m);$('#veil').hidden=!$('#ui').hidden;$('#veil').className=m==='title'?'title':''
+ mode=m;$('#roads').hidden=m!=='drive';$('#lean').hidden=!(m==='minigame'&&match?.balance);$('#ui').hidden=!['play','minigame'].includes(m);$('#veil').hidden=m==='drive'||!$('#ui').hidden;$('#veil').className=m==='title'?'title':''
  $('#meters').hidden=m!=='minigame';$('#touch').hidden=!touch||!!match?.balance;$('#stick').hidden=m==='minigame';$('#ui').classList.toggle('mini',m==='minigame');$('#legend').hidden=touch
  keys={};drag=null;resetStick();if(m!=='play')stopAuto()
 }
@@ -405,10 +505,45 @@ function panel(eyebrow,title,content,options,m='story'){
 function title(){
  let saved=read('save',null),opts=[]
  if(saved&&saved.day<7)opts.push(['Продолжить · '+(saved.day+1)+' день',()=>start(saved)])
- opts.push([saved&&saved.day<7?'Новая поездка':'В лагерь',()=>{if(saved&&saved.day<7)panel('Сначала','Новая поездка?','<p>Текущее сохранение заменится после старта.</p>',[['Начать',intro],['Назад',title]]);else intro()}],['Настройки',()=>settings(title)])
+ opts.push([saved&&saved.day<7?'Новая поездка':'В лагерь',()=>{if(saved&&saved.day<7)panel('Сначала','Новая поездка?','<p>Текущее сохранение заменится после старта.</p>',[['Начать',intro],['Назад',title]]);else intro()}],['Заезд через Пудож',()=>{let save=read('save',null);if(save&&save.day<7)panel('Сначала','Новая поездка?','<p>Прежнее сохранение заменится после начала недели.</p>',[['Поехали',pudozh],['Назад',title]]);else pudozh()}],['Настройки',()=>settings(title)])
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('beforeend','<small>Одиночная поездка · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+}
+let journey=null
+function pudozh(){
+ panel('По пути · Пудож','Первая остановка','<p>Иваныч с дороги заходит в кафе. За стойкой скучает продавщица.</p>',[
+  ['Что вы посоветуете?',()=>panel('Ответ продавщицы','Ничего.','<p>С обедом определились. В соседнем магазине вся компания покупает резиновые сапоги. Продавцы уверяют, что это последняя миланская коллекция.</p>',
+    [['Сесть за руль',drive],['Сразу в лагерь',intro]])],
+  ['Сразу в лагерь',intro]])
+}
+function drive(){
+ state={...progress,x:105,z:-5,yaw:-pi/2}
+ journey={lane:0,hit:0,bump:0,i:0}
+ setMode('drive')
+ $('#roads').hidden=false
+ $('#roadtext').textContent='Объезжай лужи · '+(touch?'кнопки внизу':'← и → или A и D')
+ $('#skip').onclick=()=>{journey=null;intro()}
+ $('#steerL').onclick=()=>journey.lane=-1
+ $('#steerR').onclick=()=>journey.lane=1
+}
+function driveTick(){
+ const j=journey
+ if(document.hidden)return
+ state.x-=dt*5.45
+ state.z=lerp(state.z,-5-j.lane*.91,1-Math.exp(-dt*5))
+ j.bump=Math.max(0,j.bump-dt)
+ if(j.i<ruts.length&&state.x<=ruts[j.i][1]){
+   const [side]=ruts[j.i++]
+   if(abs(state.z+5-side*.97)<1.25){
+    j.hit++;j.bump=.65;tone(123,.26,.12,38)
+   }else tone(525,.12,.039)
+   $('#roadtext').textContent=(j.bump?'Бух! Сковорода поехала.':'Обошли!')+' · В объезд '+(j.i-j.hit)+' / 7'
+ }
+ if(state.x<15){
+   journey=null
+   panel('У хижин · '+(7-j.hit)+' из 7 луж в объезд',j.hit?'Хорошо, что взяли сапоги':'Милан в целости','<p>Пикап у хижин. '+(j.hit?'Чих пересчитывает сковородки. Была одна, по звуку ехало девять.':'Карел проверяет чек. Сапоги ещё можно вернуть.')+'</p>',[['Выйти из машины',intro],['Ещё заезд',drive]])
+ }
 }
 function intro(){panel('День первый · Заезд','Добро пожаловать в корпус Б','<p>Ты — Иваныч. На неделю вы с Чихом заняли хижину у тента. В корпусе А поместились Андрей, Вадим, Антон и Никита.</p><p>Станчек приехал не с пустыми руками. А вот уехать с пустыми руками он очень хочет.</p><small>'+help()+'</small>',[['Начать неделю',()=>start({...progress})],['Назад',title]])}
 function help(){return touch?'Слева движение, справа проводи пальцем для обзора. Нажми ладонь для действия. «Идти» ведёт к цели.':'WASD или стрелки — движение, Shift — бег. Для обзора веди мышью с зажатой кнопкой. E — действие, F — идти к цели, M — карта, Esc — пауза.'}
@@ -478,12 +613,22 @@ function picnic(taken=0){
  ['В бардачке',()=>picnic(1)],['Под сиденьем',()=>story('Ооо, у нас ещё «Пикник» остался!','Один батончик. В лагере шестеро. Все уже слышали шуршание обёртки.')],['В багажнике',()=>picnic(2)]])
  if(taken===2)$('#panel p').textContent='Сапоги из последней миланской коллекции. Один почему-то до сих пор хлюпает.'
 }
+function talkTo(friend){
+ const i=friends.indexOf(friend)
+ const options=stories[i].map(([question,reply,again,end])=>[question,()=>{
+   panel(friend.name,question,'<p>'+reply+'</p>',[
+     [again,()=>panel(friend.name,again,'<p>'+end+'</p>',[['К разговору',()=>talkTo(friend)],['До встречи',resume]])],
+     ['До встречи',resume]])
+ }])
+ panel('Разговор у лагеря',friend.name,'<p>'+(prefs.tease?friend.line:'Хорошо здесь. До ближайшей деревни двадцать километров.')+'</p>',
+   [...(prefs.tease?options:options.slice(0,1)),['До встречи',resume]])
+}
 function interact(){
  if(mode==='minigame'){if(match.balance){match.side=match.lean>0?-1:1;match.held=.22}else hit();return}
  if(mode!=='play')return
  if(D(target())>radius()){
   let f=friends.find(a=>hypot(state.x-a.m.position.x,state.z-a.m.position.z)<2.9)
-  if(f&&!state.aboard&&!at(0,1)&&!at(0,2)){notify(f.name+' · '+(prefs.tease?f.line:'Вечером увидимся у костра.'));return}
+  if(f&&!state.aboard&&!at(0,1)&&!at(0,2)){talkTo(f);return}
   if(hypot(state.x-dog.position.x,state.z-dog.position.z)<2.4){notify('Тайга виляет хвостом.');tone(190,.16,.12,80);return}
   navigate();return
  }
@@ -493,7 +638,9 @@ function interact(){
  if(n===days[d].length){
   const meal=['Уха на огне. За столом решают, кто завтра первым заведёт Чих Пыха.','Рыбу жарим на Диминой сковороде.','У костра рассматриваем двух раков. Один совсем крошечный. Отпускаем обоих.','Машину уже переставили к хижинам. В туалет теперь ходим с сопровождением.','Под тент потянуло дымом. Поменялись местами. Дым тоже.','Наконец-то можно разжать пальцы. Тайга сушит лапы.','Ржавый вспоминает все истории из Huawei, в котором он ни дня не работал.'][d]
   const joke=prefs.absurd?[' Станчек спросил, куда завтра поставить второй.',' Якорь единогласно выбрали главным специалистом по рыбе.',' На берегу требуют показать права на управление шестиместным сапом.',' Стакан объявлен без вести пропавшим.',' Лисички прислали геометку. Просят не публиковать.',' Цепь попросила отпуск.',' Вороны оставили отзыв. «Мало сладкого».'][d]:''
-  story('Ужин у костра',meal+joke+(prefs.drink?' На столе «Рижское» и «Честная».':' На столе чай и «Вологоша».'));return
+  const [a,b,c,e]=evening[d]
+  const chat=prefs.tease?'<div class="exchange"><b>'+a+'</b>'+b+'<b>'+c+'</b>'+e+'</div>':''
+  panel('Вечер '+(d+1)+' · Под тентом','Ужин у костра','<p>'+meal+joke+(prefs.drink?' На столе «Рижское» и «Честная».':' На столе чай и «Вологоша».')+'</p>'+chat,[['К хижинам',()=>next()],['Посидеть ещё',()=>talkTo(friends[[0,1,2,3,4,0,2][d]])]]);return
  }
  switch(d+'-'+n){
  case '0-0':story('Всего-то двести кило','Станчек с приятелями привёз сейф для моторов. Вы с Чихом берётесь за один край, остальные подхватывают с другого.','Пошли! На повороте надо сменить хват.');break
@@ -579,6 +726,12 @@ $('#mapbtn').onclick=()=>{if(mode==='play')mapView()}
 $('#pause').onclick=()=>{if(mode==='play')pause();else if(mode==='minigame'){match=null;resume()}}
 onkeydown=e=>{
  if(e.repeat)return
+ if(mode==='drive'){
+   if(e.code==='Escape')$('#skip').click()
+   if(['KeyA','ArrowLeft'].includes(e.code))journey.lane=-1
+   if(['KeyD','ArrowRight'].includes(e.code))journey.lane=1
+   return
+ }
  if(e.code==='Escape'){
   if(mode==='play')pause()
   else if(['pause','map','minigame'].includes(mode)){match=null;resume()}
@@ -687,14 +840,14 @@ function stepScene(){
  glass.opacity=.87*dusk
  lamp.intensity=4+dusk*17
  const near=Math.max(0,1-land(x,z)/23)
- mixSound?.(prefs.sound&&!document.hidden&&['play','minigame'].includes(mode),t,walking,aboard,near,cl(1-hypot(x,z)/11,0,1),rain,at(3,3)&&D(target())<50)
+ mixSound?.(prefs.sound&&!document.hidden&&['play','minigame','drive'].includes(mode),t,journey?1:walking,aboard,near,cl(1-hypot(x,z)/11,0,1),rain,at(3,3)&&D(target())<50,!!journey)
  renderer.shadowMap.enabled=!prefs.eco
  sun.castShadow=!aboard&&!prefs.eco
  const wooded=cl((land(x,z)-12)/40,0,1)*cl((hypot(x,z)-10)/24,0,1)
  scene.fog.density=.00085+wooded*.0105+rain*.0025
  hero.position.set(x,y,z);hero.rotation.y=state.yaw;hero.visible=!intro
- animateMan(hero,stepT,aboard?0:walking,carrying)
- if(aboard){boat.position.set(x,.04+sin(t*2.7)*.07,z);boat.rotation.set(.022*sin(t*2),state.yaw,.03*cos(2*t),'YXZ');hero.position.y=.48+boat.position.y;hero.position.z-=cos(state.yaw)*.57;hero.position.x-=sin(state.yaw)*.57}
+ animateMan(hero,stepT,aboard?0:walking,carrying,aboard&&!at(2,2))
+ if(aboard){boat.position.set(x,.04+sin(t*2.7)*.07,z);boat.rotation.set(.022*sin(t*2),state.yaw,.03*cos(2*t),'YXZ');hero.position.y=.08+boat.position.y;hero.position.z-=cos(state.yaw)*1.4;hero.position.x-=sin(state.yaw)*1.4}
  else{boat.position.set(launch[0],.065*sin(t*2.4),launch[1]);boat.rotation.set(0,-pi/2,.016*sin(t*2))}
  const towing=day===5&&n>=2&&n<=3
  tow.visible=!at(2,2)
@@ -720,7 +873,7 @@ function stepScene(){
  cord.visible=towing;cord.position.set(x,0,z);cord.rotation.y=state.yaw
  waves.visible=aboard&&walking>.1&&!at(2,2);waves.position.set(x,.04+.01*cos(t*4),z);waves.rotation.y=state.yaw;waves.scale.z=1+.1*sin(t*6)
  rod.visible=aboard&&day===1&&!at(1,5)
- rod.position.copy(hero.position);rod.rotation.y=state.yaw
+ rod.position.copy(hero.position);rod.position.y-=.34;rod.rotation.y=state.yaw
  rod.rotation.x=at(1,4)&&match?sin(match.phase)*.055:0
  catchFish.visible=at(1,4)&&!!match
  if(catchFish.visible){catchFish.position.set(x+sin(state.yaw)*3.3+.85,.25+abs(sin(t*4))*.47,z+cos(state.yaw)*3.3);catchFish.rotation.set(t*4,state.yaw,0)}
@@ -751,19 +904,30 @@ function stepScene(){
   }else m.rotation.z=0
   if(aboard&&!at(2,2)){
     const own=i===1||i===4,craft=own?boat:tow,a=craft.rotation.y
-    const seat=own?(i===1?1.53:.4):(i===0?1.23:i===2?0:-1.21)
-    m.position.set(craft.position.x+sin(a)*seat,craft.position.y+.46,craft.position.z+cos(a)*seat)
+    const seat=own?(i===1?1.32:0):(i===0?1.32:i===2?0:-1.4)
+    m.position.set(craft.position.x+sin(a)*seat,craft.position.y+.08,craft.position.z+cos(a)*seat)
     m.rotation.y=a+(seat>1?pi:0)
   }
   if(at(3,3)&&i===0)m.rotation.y=-.45
   if(at(3,4)&&i===0&&D(target())<14)m.position.set(61,height(61,-166)-.82+(match?1-match.n/3:0),-166)
   if(at(3,3)&&i===3)m.position.set(x-3,y-.25,z+2)
   if(!at(2,2))m.rotation.z=0
-  animateMan(m,stepT+i,following?walking:0,carrying)
+  animateMan(m,stepT+i,following?walking:0,carrying,aboard&&!at(2,2))
  })
+ tail.rotation.z=.51*sin(t*8)
  dog.position.set(-5.3+2.6*sin(.49*t),Y+.036*abs(sin(t*6)),1.44+cos(t*.83));dog.rotation.y=Math.atan2(cos(.49*t),-.7*sin(t*.83))
+ if(at(1,1)&&D(pier)>3){
+   const i=trail.findIndex(p=>p[0]<x-2)
+   const p=trail[i===-1?trail.length-1:i]
+   const a=Math.atan2(p[0]-x,p[1]-z)
+   const u=x+sin(a)*3.9,v=z+cos(a)*3.9
+   dog.position.set(u,height(u,v)+abs(sin(8*t))*.09,v)
+   dog.rotation.y=walking>.1?a:a+pi
+ }
  bear.visible=at(3,3)&&D(target())<20
  bear.position.set(172,height(172,-285),-285);bear.rotation.y=-.43
+ bear.scale.y=1+.016*sin(t*5)
+ bear.rotation.z=.043*sin(t*2)
  flames.forEach((f,i)=>f.scale.y=.7+.46*sin(8*t+i*3)+.24*sin(13*t+i))
  smokes.forEach((f,i)=>{
    const a=(t*.19+i/smokes.length)%1
@@ -787,8 +951,28 @@ function stepScene(){
  }
  fireLight.intensity=(state.evening?28:10)+3*sin(10*t)
  waterMat.uniforms.time.value=t
- const p=target();marker.position.set(p[0],(aboard?0:height(...p))+(at(0,0)?1.9:2.6)+sin(t*2)*.16,p[1]);marker.visible=!intro&&!bear.visible&&D(p)>radius()*.8;marker.rotation.y=t*1.75
- if(intro){
+ const p=target();marker.position.set(p[0],(aboard?0:height(...p))+(at(0,0)?1.9:2.6)+sin(t*2)*.16,p[1]);marker.visible=!intro&&!at(2,2)&&!(at(6,0)&&D(stove)<4.4)&&!bear.visible&&D(p)>radius()*.8;marker.rotation.y=t*1.75
+ truck.visible=pits.visible=!!journey
+ scraps.visible=at(6,0)
+ if(!scraps.visible)scattered=null
+ else if(!scattered&&D(stove)<4)scattered=t
+ flock.forEach(({root,wings},i)=>{
+   const a=scattered===null?0:Math.max(0,t-scattered-.09*i)
+   root.visible=scraps.visible&&a<3
+   if(!root.visible)return
+   root.position.set((i-2)*.82+(i-2)*a*a,Y+(i%2?.975:0)+a*2.7+.05*sin(t*7+i),i%2?7.25-a*2:5.06-a*2)
+   root.rotation.y=pi-(i-2)*.57
+   root.rotation.x=a?-.18:.45*sin(i+t*4)
+   wings.forEach((w,k)=>w.rotation.z=(k?1:-1)*(a?sin(20*a): -1.32))
+ })
+ if(journey){
+   hero.visible=marker.visible=false
+   const j=journey,angle=sin(t*19)*j.bump
+   truck.position.set(x,y-Y+.08+abs(angle)*.34,z)
+   truck.rotation.set(.13*angle,pi-(z+5+j.lane*.91)*.19,.04*sin(t*6)+angle*.16,'YXZ')
+   camera.position.set(x+8.8,y+5.25,z)
+   camera.lookAt(x-5,y+.2,-5)
+ }else if(intro){
   camera.position.set(-13+.8*sin(t*.13),Y+3.55,-4+1.5*cos(t*.13));camera.lookAt(-.9,Y+1.65,-.25)
  }else{
   const sup=at(2,2)
@@ -808,6 +992,7 @@ function stepScene(){
    cy=max(cy,height(cx,cz)+1.28)
   }
   if(shots){camera.position.set(7.98,Y+1.91,2.6);camera.lookAt(7.98,Y+1.51,-2.35)}
+  else if(at(6,0)&&D(stove)<4.4){camera.position.set(-2.8,Y+2.35,3.8);camera.lookAt(.15,Y+.76,6.45)}
   else if(cup.visible||at(3,4)&&match){camera.position.set(61,height(61,-166)+2.7,-160);camera.lookAt(61,height(61,-166)+1,-166)}
   else {camera.position.set(cx,cy,cz);camera.lookAt(aim)}
  }
@@ -818,6 +1003,7 @@ function stepScene(){
 let last=performance.now()
 function run(now){
  dt=min(.064,(now-last)/1000);last=now;t+=dt
+ if(mode==='drive')driveTick()
  if(mode==='play')move()
  if(mode==='play'||mode==='minigame'){
   updateHud();if(mode==='minigame'){if(match.balance)balanceTick();else barTick()}

@@ -30,7 +30,7 @@ function pathWidth(x,z) {
 // Bake the moss, leaf litter and wheel ruts once. A single texture lookup
 // replaces the large ochre triangles at the old 2 m terrain resolution.
 export function forestFloor(base,edge,pathD,trail) {
-  const w=1600, h=832, data=new Uint8Array(w*h*4)
+  const w=2272, h=832, data=new Uint8Array(w*h*4)
   for(let j=0;j<h;j++) {
     const z=j/8-80, bank=edge(z)
     for(let i=0;i<w;i++) {
@@ -70,7 +70,7 @@ export function forestFloor(base,edge,pathD,trail) {
     shader.uniforms.floorMap={value:map}
     shader.vertexShader='varying vec2 floorUV;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\n floorUV=(position.xz+vec2(164.,80.))/vec2(200.,104.);')
+      '#include <begin_vertex>\n floorUV=(position.xz+vec2(164.,80.))/vec2(284.,104.);')
     shader.fragmentShader=`varying vec2 floorUV;
       uniform sampler2D floorMap;
       float grain(vec2 st) {
@@ -90,7 +90,7 @@ export function forestFloor(base,edge,pathD,trail) {
       vec2 cell=floorUV*vec2(8400.,4368.);
       float detail=1.-smoothstep(.42,1.42,length(fwidth(cell)));
       soil.rgb*=1.+detail*.36*(grain(floor(cell))-.5);
-      vec2 world=floorUV*vec2(200.,104.)-vec2(164.,80.);
+      vec2 world=floorUV*vec2(284.,104.)-vec2(164.,80.);
       float woods=smoothstep(1.,16.,world.x)*smoothstep(8.,30.,-world.y);
       float moss=.44*mossPatch(world*.76)+.30*mossPatch(world*3.)+.26*mossPatch(world*9.);
       vec3 carpet=mix(vec3(.049,.031,.018),vec3(.137,.226,.069),smoothstep(.25,.68,moss));

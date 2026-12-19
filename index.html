@@ -71,6 +71,12 @@ input{width:23px;height:23px;accent-color:#ffc861}
  #speech{bottom:23%}
  h1{font-size:min(10.7vw,46px)}
 }
+.exchange{padding:0 15px 14px;border-left:2px solid #e6af51;background:#192a242e}
+.exchange b{display:block;color:#ffcf80;font-size:13px;padding:12px 0 3px}
+#roads{position:fixed;inset:auto 0 5%;text-align:center;pointer-events:none}
+#roadtext{background:#0b332ce8;padding:10px 15px;border-radius:12px;width:fit-content;margin:0 auto 15px;font-weight:600}
+#roads button{margin:0 3px;padding:12px 15px}
+#skip{background:#173830ee;color:white}
 </style></head>
 <body><canvas id="view"></canvas><div id="ui" hidden>
 <div id="agenda"><div id="day" class="eyebrow"></div><div id="mission"></div><div id="hint"></div></div>
@@ -79,5 +85,5 @@ input{width:23px;height:23px;accent-color:#ffc861}
 <div id="speech" hidden></div><div id="tips" hidden><button id="use"></button></div><div id="legend"></div>
 <div id="meters" hidden><div id="barname"></div><div class="track"><div class="zone"></div><div class="hand"></div></div><div id="score"></div></div>
 <div id="lean" hidden><button id="left">← Левее</button> <button id="right">Правее →</button></div><div id="touch" hidden><div id="stick"><div id="nub"></div></div><button id="tap">✋</button></div>
-</div><div id="veil" class="title"><div id="panel"><div class="eyebrow">Карелия · Шалозеро</div><h2>Собираем снасти…</h2></div></div>
+</div><div id="roads" hidden><div id="roadtext"></div><button id="steerL">← Влево</button><button id="skip">Пропуск</button><button id="steerR">Вправо →</button></div><div id="veil"  class="title"><div id="panel"><div class="eyebrow">Карелия · Шалозеро</div><h2>Собираем снасти…</h2></div></div>
 <script>/*BUNDLE*/</script></body></html>
