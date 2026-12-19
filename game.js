@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {shoreHeight,forestFloor,growBanks} from './terrain.js'
+import {plantForest} from './forest.js'
 import sounds from './audio.json'
 const $=s=>document.querySelector(s),pi=Math.PI,TA=pi*2,{sin,cos,hypot,min,max,abs,sqrt}=Math,cl=(a,l,h)=>max(l,min(h,a)),lerp=(a,b,k)=>a+(b-a)*k,V=T.Vector3,C=T.Color
 let seed=31412
@@ -64,7 +65,7 @@ function pathD(x,z,path){let d=1e5;for(let i=1;i<path.length;i++){let [a,b]=path
 const clearing=(x,z)=>min(pathD(x,z,trail)-1.75,pathD(x,z,berry)-1.4,hypot(x,z*1.14)-16,abs(z+5)-2.5+max(0,-x,x-110),hypot(x-168,z+277)-12)
 function ground(x,z){const d=land(x,z),r=clearing(x,z)
  const c=d<3?(x< -300&&z> -180?0x536436:0xc2aa74):r<0?(r<-3?0xb39763:0xae9563):r<2?0x8e984a:pick([0x6a8547,0x738945,0x698245,0x5c773b])
- return new C(c).multiplyScalar(.86+.24*rand())}
+ return new C(x>10&&z< -22&&d>3?0x506738:c).multiplyScalar(.86+.24*rand())}
 function meshPatch(x0,x1,z0,z1,step){
  for(let z=z0;z<z1;z+=step)for(let x=x0;x<x1;x+=step){
   let a=[x,height(x,z),z],b=[x+step,height(x+step,z),z],c=[x,height(x,z+step),z+step],d=[x+step,height(x+step,z+step),z+step]
@@ -103,66 +104,9 @@ gl_FragColor=vec4(color,1.);
 const lake=new T.Mesh(new T.PlaneGeometry(6000,6000),waterMat);lake.rotation.x=-pi/2;scene.add(lake)
 const obstacles=[]
 function obstacle(x,z,w,d){obstacles.push({x,z,w:w*.5,d:d*.5})}
-function pine(x,z,s,near){
- let y=height(x,z)-.16,l=pick([0x225342,0x335d40,0x254d39,0x376548,0x224d43]),k=new C(l)
- if(near)cy(x,y+s*.42,z,s*.022,s*.84,0x654332,7,.54)
- const layers=near?5:3
- if(!near&&x< -280&&z> -220&&z<110&&sin(x+z)>.07){
-   for(let j=0;j<layers;j++){
-     const a=rand()*TA, r=s*.152
-     blob(x+r*.71*cos(a),y+s*(.22+.19*j),z+r*.71*sin(a),r,r*1.75,r,j%2?0x3b6535:0x52763b,a)
-   }
-   return
- }
- const local=near&&x<20&&z> -83&&z<32
- if(local&&x< -112&&pathD(x,z,trail)<8){
-   // The final few metres open beneath a canopy of deciduous trees.
-   for(let j=0;j<layers;j++){
-     const a=rand()*TA, h=y+s*(.48+j*.08)
-     const X=x+cos(a)*s*.14,Z=z+sin(a)*s*.14
-     bar([x,h-s*.24,z],[X,h,Z],.058,0x554539,5)
-     blob(X,h,Z,s*.165,s*.21,s*.165,j%2?0x688c39:0x50782f,a)
-   }
-   return
- }
- for(let j=0;j<layers;j++){
-  const t=j/layers
-  if(local){
-    const a=rand()*TA,h=y+s*(.43+t*.625),w=s*(.159-t*.107)
-    for(let b=0;b<3;b++){
-      const u=cos(a+b*TA/3),v=sin(a+b*TA/3)
-      cy(x+u*w*.54,h+w*b*.08,z+v*w*.54,w*.71,s*(.29-t*.09),k.clone().multiplyScalar(.69+t*.63+b*.08),6,0,-v*.22,a,u*.22)
-    }
-    continue
-  }
-  cy(x,y+s*((near?.32:.12)+t*.7),z,s*(.184-t*.125),s*(near?.33:.56),k.clone().multiplyScalar(.75+t*.78),near?8:5,0,0,rand()*TA)
- }
-}
-function birch(x,z,s){
- let y=height(x,z),b=rand()-.5
- bar([x,y-.15,z],[x+b,y+s*.87,z],.138,0xe3dbc1)
- for(let i=0;i<12;i++){let t=rand()*.7;cy(x+b*t,y+s*t,z,.145,.05+rand()*.1,0x514735,6)}
- for(let i=0;i<7;i++){
-  const a=rand()*TA,q=s*(.6+rand()*.33),X=x+b+cos(a)*1.45,Z=z+sin(a)*1.45
-  bar([x+b*.7,y+q-1.6,z],[X,y+q,Z],.046,0x575032)
-  blob(X,y+q,Z,s*.152,s*.18,s*.156,pick([0x65943e,0x7ca249,0x96b94a,0x579040]))
- }
-}
-for(let ix=-200;ix<240;ix+=40)for(let iz=-360;iz<100;iz+=40){
- for(let i=0;i<47;i++){
-  const x=ix+40*rand(),z=iz+40*rand()
-  if(land(x,z)<4||clearing(x,z)<2.1)continue
-  if(rand()<.14&&min(hypot(x,z),pathD(x,z,trail),pathD(x,z,berry))<29)birch(x,z,7+rand()*6);else pine(x,z,6+rand()*12,true)
- }
- if(pos.length)flush()
-}
-for(let i=0;i<4800;i++){
- const z=rand()*1420-1220,x=rand()<.5?edge(z)+3+rand()*90:edge(z,W)-3-rand()*90
- if(x>-200&&z>-360)continue
- pine(x,z,11+rand()*20,false)
- if(pos.length>180000)flush(scene,false)
-}
-if(pos.length)flush(scene,false)
+const forest=plantForest({scene,blob,height,land,edge,west:z=>edge(z,W),trail,berry,pathD,touch,clock:waterMat.uniforms.time})
+// Keep the camp decorations reproducible regardless of forest density.
+seed=538132798
 for(let i=0;i<210;i++)blob(-2300+rand()*3700,0,-1600-rand()*120,80+rand()*200,90+rand()*118,130,0x486658)
 flush(scene,false)
 function grass(x,z,n){
@@ -182,7 +126,7 @@ for(let i=0;i<2650;i++){
 for(let i=0;i<900;i++){const x=rand()*29-14,z=rand()*25-12;if(hypot(x,z)<12&&rand()<.89)continue
  if(i%2)grass(x,z,12);else blob(x,height(x,z),z,.05+rand()*.09,.03,.067,0x94846b)}
 flush(scene,false)
-const updateBanks=growBanks({scene,mat,tri,bar,blob,flush,height,land,pathD,trail,edge,west:z=>edge(z,W),clock:waterMat.uniforms.time})
+const updateBanks=growBanks({scene,mat,saplings:forest.saplings(),tri,bar,blob,flush,height,land,pathD,trail,edge,west:z=>edge(z,W),clock:waterMat.uniforms.time})
 const Y=height(0,0),wood=0x9c5e33,dark=0x543b2d,iron=0x303b40,red=0x994735,light=0xe7be82,cream=0xeddcaa
 const cabins=[]
 function plank(w,h,text,color='#ffdda0'){
@@ -292,7 +236,7 @@ for(let i=0;i<210;i++){
  let z=-35+rand()*19,x=edge(z)+rand()*3-1.2;let y=height(x,z)
  bar([x,y,z],[x+.11,y+.35+rand()*.5,z],.021,0x95a347,4)
 }
-for(let i=0;i<240;i++){let x=(i<200?77:168)+(rand()-.5)*21,z=(i<200?-83:-277)+(rand()-.5)*22,y=height(x,z);blob(x,y+.16,z,.47,.3,.49,0x4f7833);for(let j=0;j<4;j++)blob(x+rand()*.4,y+.4,z+rand()*.27,.045,.05,.05,0x41458d)}
+
 flush()
 const flames=[],smokes=[]
 for(let i=0;i<9;i++){cy(0,.25,0,.19,.74,i%2?0xff711e:0xffd84a,7,0);let m=flush(scene,false,unlit);m.position.set(sin(i*1.47)*.34,Y+.34,cos(i*1.47)*.32);flames.push(m)}
@@ -748,6 +692,8 @@ function stepScene(){
  const intro=mode==='title'||mode==='settings'&&back==='title'
  const y=aboard?0:height(x,z),carrying=day===0&&n>=1&&n<=2,hunt=day===3&&n>0&&n<6
  lightWorld()
+ const wooded=cl((land(x,z)-12)/40,0,1)*cl((hypot(x,z)-10)/24,0,1)
+ scene.fog.density=.00097+wooded*.0105
  hero.position.set(x,y,z);hero.rotation.y=state.yaw;hero.visible=!intro
  animateMan(hero,stepT,aboard?0:walking,carrying)
  if(aboard){boat.position.set(x,.04+sin(t*2.7)*.07,z);boat.rotation.set(.022*sin(t*2),state.yaw,.03*cos(2*t),'YXZ');hero.position.y=.48+boat.position.y;hero.position.z-=cos(state.yaw)*.57;hero.position.x-=sin(state.yaw)*.57}
@@ -831,7 +777,7 @@ function stepScene(){
  }
  fireLight.intensity=(state.evening?28:10)+3*sin(10*t)
  waterMat.uniforms.time.value=t
- const p=target();marker.position.set(p[0],(aboard?0:height(...p))+(at(0,0)?1.9:2.6)+sin(t*2)*.16,p[1]);marker.visible=!intro&&D(p)>radius()*.8;marker.rotation.y=t*1.75
+ const p=target();marker.position.set(p[0],(aboard?0:height(...p))+(at(0,0)?1.9:2.6)+sin(t*2)*.16,p[1]);marker.visible=!intro&&!bear.visible&&D(p)>radius()*.8;marker.rotation.y=t*1.75
  const sx=state.aboard?0:x,sz=state.aboard?0:z;sun.position.set(sx-26,65,sz-29);sun.target.position.set(sx,0,sz);sun.castShadow=!state.aboard
  if(intro){
   camera.position.set(-13+.8*sin(t*.13),Y+3.55,-4+1.5*cos(t*.13));camera.lookAt(-.9,Y+1.65,-.25)
@@ -856,6 +802,7 @@ function stepScene(){
   else if(cup.visible||at(3,4)&&match){camera.position.set(61,height(61,-166)+2.7,-160);camera.lookAt(61,height(61,-166)+1,-166)}
   else {camera.position.set(cx,cy,cz);camera.lookAt(aim)}
  }
+ forest.update(camera)
  updateBanks(camera)
  sky.position.copy(camera.position)
 }

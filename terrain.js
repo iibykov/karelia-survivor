@@ -11,7 +11,7 @@ function hash(x,z) {
   n = imul(n^(n>>>16),0x45d9f3b)
   return ((n^(n>>>16))>>>0)/4294967296
 }
-function noise(x,z) {
+export function noise(x,z) {
   const i=floor(x), j=floor(z), u=fade(0,1,x-i), v=fade(0,1,z-j)
   return blend(blend(hash(i,j),hash(i+1,j),u),blend(hash(i,j+1),hash(i+1,j+1),u),v)
 }
@@ -78,6 +78,11 @@ export function forestFloor(base,edge,pathD,trail) {
         p+=dot(p,p.yzx+33.33);
         return fract((p.x+p.y)*p.z);
       }
+      float mossPatch(vec2 st) {
+        vec2 i=floor(st), f=smoothstep(0.,1.,fract(st));
+        return mix(mix(grain(i),grain(i+vec2(1.,0.)),f.x),
+          mix(grain(i+vec2(0.,1.)),grain(i+1.),f.x),f.y);
+      }
     `+shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
@@ -85,7 +90,12 @@ export function forestFloor(base,edge,pathD,trail) {
       vec2 cell=floorUV*vec2(8400.,4368.);
       float detail=1.-smoothstep(.42,1.42,length(fwidth(cell)));
       soil.rgb*=1.+detail*.36*(grain(floor(cell))-.5);
-      diffuseColor.rgb=mix(diffuseColor.rgb,soil.rgb,soil.a);`)
+      vec2 world=floorUV*vec2(200.,104.)-vec2(164.,80.);
+      float woods=smoothstep(1.,16.,world.x)*smoothstep(8.,30.,-world.y);
+      float moss=.44*mossPatch(world*.76)+.30*mossPatch(world*3.)+.26*mossPatch(world*9.);
+      vec3 carpet=mix(vec3(.049,.031,.018),vec3(.137,.226,.069),smoothstep(.25,.68,moss));
+      carpet*=.77+.34*mossPatch(world*16.)+detail*.32*(grain(floor(cell))-.5);
+      diffuseColor.rgb=mix(mix(diffuseColor.rgb,soil.rgb,soil.a),carpet,woods);`)
   }
   return material
 }
@@ -99,7 +109,7 @@ export function channelDistance(x,z,pathD) {
   return min(pathD(x,z,midChannel),pathD(x,z,fairway),pathD(x,z,companion),hypot(x+140,z+37)-2.5)
 }
 
-export function growBanks({scene,mat,tri,bar,blob,flush,height,land,pathD,trail,edge,west,clock}) {
+export function growBanks({scene,mat,saplings,tri,bar,blob,flush,height,land,pathD,trail,edge,west,clock}) {
   // Independent seed so patches of vegetation never shuffle props in camp.
   const patches=[]
   let seed=2097
@@ -175,7 +185,7 @@ export function growBanks({scene,mat,tri,bar,blob,flush,height,land,pathD,trail,
       if(clear)bar([x+dx*.6,Y-H*.19,z],[X,Y,Z],.009*H,0x574732,4)
       const w=H*(.13+rand()*.063)
       const color=pick([0x4c732d,0x749339,0x648537,0x425f2b,0x85a444])
-      if(clear)blob(X,Y,Z,w,w*1.26,w,color,a)
+      if(clear)saplings.tuft(X,Y,Z,w,color,a)
     }
   }
   // Continuous moss and grass in the shade, patches of bare earth in the sun.
@@ -227,6 +237,7 @@ export function growBanks({scene,mat,tri,bar,blob,flush,height,land,pathD,trail,
     }
     patches.push({near:flush(scene,false),x:(x0+x1)/2,z:(z0+z1)/2,range:53})
   }
+  saplings.finish()
   return camera=>{
     for(const {near,far,x,z,range} of patches){
       const d=hypot(camera.position.x-x,camera.position.z-z)
