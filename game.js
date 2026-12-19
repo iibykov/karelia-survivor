@@ -15,7 +15,8 @@ const canvas=$('#view'),scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,
 let renderer
 try{renderer=new T.WebGLRenderer({canvas,antialias:!touch,powerPreference:'high-performance'})}catch(e){$('#panel').innerHTML='<h2>Не удалось включить 3D</h2>Открой файл в браузере с поддержкой WebGL 2 и аппаратным ускорением.';throw e}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
-function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(min(devicePixelRatio,touch?1.15:1.55,Math.sqrt(2350000/(innerWidth*innerHeight))));renderer.setSize(innerWidth,innerHeight,false)}
+let reduced=false
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(min(devicePixelRatio,reduced?1:touch?1.15:1.55,Math.sqrt((reduced?990000:2350000)/(innerWidth*innerHeight))));renderer.setSize(innerWidth,innerHeight,false)}
 resize();addEventListener('resize',resize)
 const sun=new T.DirectionalLight(0xffedc2,2.4),hemi=new T.HemisphereLight(0xfffaff,0x849571,1.63)
 scene.add(sun,sun.target,hemi)
@@ -558,6 +559,7 @@ let storage=true, mixSound
 function read(k,def){try{return JSON.parse(localStorage.getItem('shal6'+k))??def}catch{return def}}
 function write(k,v){try{localStorage.setItem('shal6'+k,JSON.stringify(v))}catch{storage=false}}
 prefs={...prefs,...read('options',{})}
+reduced=prefs.eco;if(reduced)resize()
 const at=(d,n)=>state.day===d&&state.stage===n
 const baseStage=()=>state.free?(state.aboard?['Свободное плавание','У лагеря можно сойти на берег.',launch,'Причалить']:['Прогулка','У воды можно сесть в лодку.',pier,'Выйти на озеро']):days[state.day][state.stage]|| (state.stage===days[state.day].length?['Вечер у костра','Собраться за столом под тентом.',stove,'Ужинать']:[room(state.player),roomB(state.player)?'Иваныч и Чих ещё не всё обсудили.':'В домике уже шуршат спальниками.',bed(state.player),'Лечь на нары'])
 function stage(){
@@ -717,7 +719,7 @@ function title(){
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Одиночная поездка · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.0 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -765,15 +767,19 @@ function help(){return touch?'Слева движение, справа пров
 function settings(ret){
  back=ret===title?'title':'pause'
  const labels=[['sound','Звуки'],['eco','Лёгкая графика'],['easy','Облегчить мини-игры'],['tease','Дружеские подколы'],['absurd','Абсурд'],['rough','Крепкие выражения'],['drink','Упоминания алкоголя']]
- panel('Тон поездки','Настройки',labels.map(([k,name])=>'<label>'+name+'<input id="opt'+k+'" type="checkbox" '+(prefs[k]?'checked':'')+'></label>').join('')+'<small>Истории собраны из ваших поездок. В игровых диалогах есть вымышленные фразы.</small>',[['Готово',ret]],'settings')
- labels.forEach(([k])=>$('#opt'+k).onchange=e=>{prefs[k]=e.target.checked;write('options',prefs);if(!prefs.sound)anchorAudio?.pause()})
+ panel('Игра и юмор','Настройки',labels.map(([k,name])=>'<label>'+name+'<input id="opt'+k+'" type="checkbox" '+(prefs[k]?'checked':'')+'></label>').join('')+'<small>Истории собраны из ваших поездок. В игровых диалогах есть вымышленные фразы.</small>',[['Готово',ret]],'settings')
+ labels.forEach(([k])=>$('#opt'+k).onchange=e=>{prefs[k]=e.target.checked;write('options',prefs);if(!prefs.sound)anchorAudio?.pause();if(k==='eco'){reduced=prefs.eco;resize()}})
+}
+function restartDay(){
+ panel('Текущее задание будет сброшено','Начать день заново?','',
+   [['С начала дня',()=>start({...progress,day:state.day,replay:state.replay,player:state.player})],['Назад',pause]])
 }
 function pause(){
  if(state.free){
    panel('Шалозеро','Прогулка','<p>'+help()+'</p>',[['Продолжить',resume],['Куда пойдём?',()=>stroll(pause)],['Время суток',timeOfDay],['Открытка',photo],['Сменить героя',()=>choose(pause,true)],['Поговорить',()=>company(pause)],['Настройки',()=>settings(pause)],['Главное меню',title]],'pause')
    return
  }
- panel('День '+(state.day+1)+' из 7',titles[state.day],'<p>'+help()+'</p><small>'+(state.replay?'Отдельный день. Основное сохранение не изменится.':storage?'Игра сохраняется после каждого задания в этом браузере.':'Хранилище браузера недоступно. Прогресс живёт до закрытия страницы.')+'</small>',[['Продолжить',resume],['Сменить героя',()=>choose(pause,true)],['Поговорить',()=>company(pause)],['Настройки',()=>settings(pause)],['К цели',()=>{resume();navigate()}],['Дневник',()=>journal(pause)],['Открытка',photo],['В начало дня',()=>start({...progress,day:state.day,replay:state.replay,player:state.player})],['Главное меню',title]],'pause')
+ panel('День '+(state.day+1)+' из 7',titles[state.day],'<p>'+help()+'</p><small>'+(state.replay?'Отдельный день. Основное сохранение не изменится.':storage?'Игра сохраняется после каждого задания в этом браузере.':'Хранилище браузера недоступно. Прогресс живёт до закрытия страницы.')+'</small>',[['Продолжить',resume],['Сменить героя',()=>choose(pause,true)],['Поговорить',()=>company(pause)],['Настройки',()=>settings(pause)],['К цели',()=>{resume();navigate()}],['Дневник',()=>journal(pause)],['Открытка',photo],['В начало дня',restartDay],['Главное меню',title]],'pause')
 }
 function resume(){setMode('play');updateHud()}
 function start(save){roadChat=null;match=null;walking=0;scattered=null;state={...save};cast(save.player??prefs.player);camTilt=.26;cameraYaw=state.yaw;chime();checkpoint();resume();notify(state.free?'Свободная прогулка · В паузе есть выбор места и времени.':state.replay?'Отдельный день · Сохранение недели не изменится.':'Ориентир — золотой ромб. '+(touch?'Кнопка «Идти» ведёт к нему.':'Нажми F, чтобы добраться до него.'),5)}
@@ -833,7 +839,10 @@ function next(line){
 function story(title,body,line){panel('День '+(state.day+1)+' · '+titles[state.day],title,'<p>'+body+'</p>',[['Дальше',()=>next(line)]])}
 function finish(){
  write('save',{day:7})
- panel('Семь дней на Шалозере','Всем досталось','<p>Сейф на берегу. Медведь ушёл. Обе лодки на месте. Последний «Пикник» поделили на шестерых.</p><p>За дверью хижины снова светает. Через год — сюда же?</p>',[['Дневник поездок',()=>journal(finish)],['Ещё одна неделя',intro],['В меню',title]],'finish')
+ const total=keepsakes.filter(([key])=>book[key]).length
+ const album='<div class="exchange"><b>В дневнике '+total+' из '+keepsakes.length+'</b>'+
+   keepsakes.filter(([key])=>book[key]).map(([,name])=>name).join(' · ')+'</div>'
+ panel('Семь дней на Шалозере','Всем досталось','<p>Сейф на берегу. Медведь ушёл. Обе лодки на месте. Последний «Пикник» поделили на шестерых.</p><p>За дверью хижины снова светает. Через год — сюда же?</p>'+album,[['Дневник поездок',()=>journal(finish)],['Ещё одна неделя',intro],['В меню',title]],'finish')
 }
 const chats=['А если мотор Большой Чих Пых, то я теперь запасной?','Завтра надо попросить якорь брякать поближе к берегу.','На шестерых сап маловат. Зато на дне места сколько угодно.','Дим, ты стакан-то где оставил?','Дым всегда выбирает того, кто только что пересел.','Иваныч, как руки? Цепь во сне не держишь?','А вдруг в машине ещё один?']
 function sleep(){
@@ -863,7 +872,7 @@ const pellet=group()
 blob(0,0,0,.052,.052,.052,0xecc775)
 flush(pellet)
 function shootGame(){
- match={shoot:true,phase:0,aim:7.95,down:[false,false,false],flight:0,misses:0}
+ match={shoot:true,phase:0,aim:7.95,down:[false,false,false],flight:0,misses:0,pending:[]}
  setMode('minigame')
  $('#reticle').hidden=false
  $('#barname').textContent='Банки · 0 из 3'
@@ -873,7 +882,11 @@ function shootGame(){
 }
 function shoot(x=match.aim,y=Y+1.6){
  const m=match
- if(m.flight>0)return
+ if(m.flight>0){
+   // A second touch can arrive before the first pellet lands on slower GPUs.
+   if(arguments.length&&m.pending.length<2)m.pending.push([x,y])
+   return
+ }
  m.aim=cl(x,5.87,10.03);m.height=cl(y,Y+.72,Y+2.36)
  m.target=cans.findIndex((can,i)=>!m.down[i]&&abs(x-can.position.x)<.26&&abs(y-Y-1.6)<.33)
  m.flight=.32
@@ -898,6 +911,7 @@ function shootTick(){
      }
    }
  }else{
+   if(m.pending.length){shoot(...m.pending.shift());return}
    m.phase+=dt*(prefs.easy?.77:1.28)
    m.aim=7.95+1.62*sin(m.phase)
  }
@@ -976,7 +990,7 @@ function interact(){
  if(mode!=='play')return
  if(D(target())>radius()){
   if(nearDog()){earn('dog');notify('Тайга виляет хвостом.');tone(190,.16,.12,80);return}
-  let f=friends.find(a=>hypot(state.x-a.m.position.x,state.z-a.m.position.z)<2.9)
+  let f=nearestFriend()
   if(f&&!state.aboard&&!at(0,1)&&!at(0,2)){talkTo(f);return}
   navigate();return
  }
@@ -1003,7 +1017,7 @@ function interact(){
  case '3-1':interview(berryGame);break
  case '3-2':next('Ягод почти нет. А вон там будто кто-то пилит дрова…');break
  case '3-3':panel('Ржавый кричит','Медведь!','<p>Так вот что за звук. За боровиной тяжело дышит медведь. Иваныч и Ржавый тянутся за фальшфейерами. Чих стоит спиной. Вадим ниже остальных и пытается побежать.</p>',[[state.player===3?'Подойти к ребятам':'Окликнуть Вадима',()=>story('Все рядом','Вадим подошёл к вам. Медведя уже не видно. Вместе отходим с криками к пересохшему ручью.')]]);break
- case '3-4':minigame(state.player===0?'Бросай стакан, цепляйся за ребят!':'Стакан летит прочь! Вытащи Чиха',3,()=>story('По пояс','Трое перескочили ручей. Чих провалился почти по пояс и отбросил стакан, чтобы освободить руки. Вместе вытягиваем Диму.','Теперь к знакомой тропе.'),2.3);break
+ case '3-4':minigame(state.player===0?'Бросай стакан, цепляйся за ребят!':'Стакан летит прочь! Вытащи Чиха',3,()=>story('По пояс','Трое перескочили ручей. Чих провалился почти по пояс и отбросил стакан, чтобы освободить руки. Ребята вытягивают Диму.','Теперь к знакомой тропе.'),2.3);break
  case '3-5':tone(1400,.5,.055,1800);next('Тропа от лодок. До лагеря рукой подать.');break
  case '4-0':shootGame();break
  case '4-1':mushrooms();break
@@ -1022,7 +1036,7 @@ function navigate(){
  let {day:d,stage:n}=state
  let route0=[]
  if(state.aboard){
-  if(state.free&&state.z< -100)route0=(state.x< -500?[[-430,-793]]:[]).concat(boatway.slice().reverse())
+  if(state.free&&state.z< -100)route0=(state.x< -500?[[-1260,-800],[-430,-793]]:[]).concat(boatway.slice().reverse())
   if(at(2,1))route0=[...boatway,[-430,-793],[-1260,-800]]
   if(at(2,3))route0=[[-1260,-800],[-430,-793],...boatway.slice().reverse()]
   if(at(1,2)||at(5,1))route0=boatway.slice(0,at(5,1)?3:4)
@@ -1030,14 +1044,15 @@ function navigate(){
   if(at(5,3))route0=boatway.slice(0,2).reverse()
  }else{
   if(!state.free&&state.stage>days[d].length&&!roomB(state.player))route0=[[3,3],[6,2.4]]
-  else if(target()===pier)route0=(at(0,2)?gpsTrail.slice(5):[[-6,-1],...gpsTrail])
+  else if(target()===pier)route0=at(0,2)?gpsTrail.slice(5):[
+    ...(state.x>1?[[4,2.1],[-3,2.1]]:[]),[-6,-1],...gpsTrail]
   else if(at(0,1))route0=gpsTrail.slice(0,4)
   else if(at(3,1))route0=berry.slice(1,4)
   else if(at(3,2))route0=berry.slice(4,5)
   else if(at(3,4))route0=[[134,-235],[90,-193]]
   else if(at(3,5))route0=[[23,-108],[-30,-63]]
   else if(state.x<-26)route0=[...gpsTrail.slice().reverse(),[-6,-1],[-3,1.8],[-1.3,3.8]]
-  else if(target()===stove)route0=[[-3,2.1],[-1.8,4]]
+  else if(target()===stove)route0=state.x>2?[[3,2],[1.8,4]]:[[-3,2.1],[-1.8,4]]
   else if(target()===fire)route0=[[-2,-2],[-2,1.5]]
  }
  let plan=[...route0,target()]
@@ -1120,7 +1135,18 @@ onkeydown=e=>{
 }
 onkeyup=e=>delete keys[e.code]
 onblur=()=>{keys={};resetStick();if(mode==='play')pause()}
+function nearestFriend(){
+ let best=null,limit=2.9
+ for(const f of friends){
+   const distance=hypot(state.x-f.m.position.x,state.z-f.m.position.z)
+   if(distance<limit){best=f;limit=distance}
+ }
+ return best
+}
 function nearDog(){return !state.aboard&&hypot(state.x-dog.position.x,state.z-dog.position.z)<2.4}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){anchorAudio?.pause();mixSound?.(false)}
+})
 function updateHud(){
  const [name,desc,p,action]=stage(),len=D(p)
  const hour=clockHour()
@@ -1137,7 +1163,7 @@ function updateHud(){
  $('#auto').textContent=auto?'Стоп':state.aboard?'Плыть':'Идти'
  $('#pause').textContent=mode==='minigame'?'×':'II'
  if(mode!=='play')return
- const talk=!auto&&!state.aboard&&!at(0,1)&&!at(0,2)&&friends.find(a=>hypot(state.x-a.m.position.x,state.z-a.m.position.z)<2.9)
+ const talk=!auto&&!state.aboard&&!at(0,1)&&!at(0,2)&&nearestFriend()
  $('#tips').hidden=len>radius()&&!talk&&!nearDog()
  $('#use').textContent=(touch?'':'E · ')+(len<=radius()?action:nearDog()?'Погладить Тайгу':talk?'Слово · '+talk.name:'')
 }
@@ -1208,9 +1234,9 @@ const sparks=new T.Points(new T.BufferGeometry().setAttribute('position',new T.B
 scene.add(sparks)
 function stepScene(){
  const {x,z,day,stage:n,aboard}=state
- const intro=mode==='title'||mode==='settings'&&back==='title'
+ const intro=mode==='title'||mode==='finish'||mode==='settings'&&back==='title'
  const y=aboard?0:height(x,z),carrying=day===0&&n>=1&&n<=2,hunt=day===3&&n>0&&n<6
- const skyState=weather.update(intro?-1:day,intro?19.8:clockHour(),dt,t,intro?0:x,intro?0:z,(state.rain||day===4&&n<4)&&!intro?.92:0)
+ const skyState=weather.update(intro?-1:day,intro?(mode==='finish'?8:19.8):clockHour(),dt,t,intro?0:x,intro?0:z,(state.rain||day===4&&n<4)&&!intro?.92:0)
  const {rain,night,dusk}=skyState
  glass.opacity=.87*dusk
  lamp.intensity=4+dusk*17
@@ -1220,7 +1246,7 @@ function stepScene(){
  sun.castShadow=!aboard&&!prefs.eco
  const wooded=cl((land(x,z)-12)/40,0,1)*cl((hypot(x,z)-10)/24,0,1)
  scene.fog.density=.00085+wooded*.0105+rain*.0025
- hero.position.set(x,y,z);hero.rotation.y=at(3,3)&&state.player===0?-.45:state.yaw;hero.visible=!intro&&!(mode==='photo'&&state.free&&!aboard)
+ hero.position.set(x,y,z);hero.rotation.y=at(3,3)&&state.player===0&&D(target())<14?-.45:state.yaw;hero.visible=!intro&&!(mode==='photo'&&state.free&&!aboard)
  animateMan(hero,stepT,aboard?0:walking,carrying,aboard&&!at(2,2))
  if(aboard){boat.position.set(x,.04+sin(t*2.7)*.07,z);boat.rotation.set(.022*sin(t*2),state.yaw,.03*cos(2*t),'YXZ');hero.position.y=.08+boat.position.y;hero.position.z-=cos(state.yaw)*1.4;hero.position.x-=sin(state.yaw)*1.4}
  else{boat.position.set(launch[0],.065*sin(t*2.4),launch[1]);boat.rotation.set(0,-pi/2,.016*sin(t*2))}
@@ -1404,7 +1430,7 @@ function stepScene(){
   let yaw=sup?-pi/2:cameraYaw,dist=aboard?10.4:carrying?6.35:5.18,aim=new V(x,y+(aboard?1.4:1.32),z)
   if(sup){camTilt=.24;aim.copy(board.position);aim.y+=innerHeight<520?-.05:.72;dist=max(6.6,4.7/camera.aspect)}
   if(aboard&&!towing&&!sup&&day!==5){aim.x+=(tow.position.x-x)*.44;aim.z+=(tow.position.z-z)*.44;dist=max(11,8.6/camera.aspect)}
-  if(towing){yaw+=.63;dist=15;aim.x-=fx*3.6;aim.z-=fz*3.6}
+  if(towing){yaw+=.63;dist=max(15,8.5/camera.aspect);aim.x-=fx*3.6;aim.z-=fz*3.6}
   let over=0
   for(const cabin of cabins){
    const p=cabin.position,inside=abs(p.x-x)<2.8&&abs(p.z-z)<2.1
@@ -1426,23 +1452,28 @@ function stepScene(){
   }
   else if(match?.fish){
     const f=state.yaw
-    camera.position.set(x+fx*2.6+fz*4,2.38,z+fz*2.6-fx*4)
+    camera.position.set(x+fx*2.6+fz*max(4,3.5/camera.aspect),2.38,z+fz*2.6-fx*max(4,3.5/camera.aspect))
     camera.lookAt(x+fx*3.5,.1,z+fz*3.5)
   }
   else if(at(6,0)&&D(stove)<4.4){camera.position.set(-2.8,Y+2.35,3.8);camera.lookAt(.15,Y+.76,6.45)}
-  else if(cup.visible||at(3,4)&&match){camera.position.set(61,height(61,-166)+2.1,-160.9);camera.lookAt(61,height(61,-166)+.57,-166)}
+  else if(cup.visible||at(3,4)&&match){camera.position.set(61,height(61,-166)+2.1,-166+max(5.1,3.8/camera.aspect));camera.lookAt(61,height(61,-166)+.57,-166)}
   else {camera.position.set(cx,cy,cz);camera.lookAt(aim)}
  }
  forest.update(camera)
  updateBanks(camera)
  sky.position.copy(camera.position)
 }
-let last=performance.now()
+let last=performance.now(),lastDraw=0,lastMode=''
 function tickRound(){
  if(match.shoot)shootTick();else if(match.tug)towTick();else if(match.fish)fishTick();else if(match.balance)balanceTick();else barTick()
 }
 function run(now){
- dt=min(.064,(now-last)/1000);last=now;t+=dt
+ // Still panels need only an occasional background frame. The gameplay clock
+ // stays separate from the render cap.
+ const interval=mode==='title'?1000/30:['play','minigame','photo','drive'].includes(mode)?0:100
+ if(mode===lastMode&&now-lastDraw<interval){requestAnimationFrame(run);return}
+ lastDraw=now;lastMode=mode
+ dt=cl((now-last)/1000,0,.064);last=now;t+=dt
  if(mode==='drive')driveTick()
  if(mode==='play'){move();chatWhileMoving()}
  if(mode==='play'||mode==='minigame'){
