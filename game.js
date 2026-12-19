@@ -1,6 +1,6 @@
 import {collection,keepsakes,postcard} from './journal.js'
 import {campGames,fishingRound} from './activities.js'
-import {stories,evening,detours,greetings,personal,tableTalk,nightA} from './stories.js'
+import {stories,evening,detours,greetings,personal,tableTalk,nightA,reports,onTheWay} from './stories.js'
 import {atmosphere} from './atmosphere.js'
 import {surroundings} from './sound.js'
 import * as T from 'three'
@@ -478,7 +478,7 @@ function reel(){
    checkpoint()
    panel('Улов · '+state.catchCount+' шт. · Рекорд '+state.record+' г',fish+' · '+grams+' г',
      '<p>'+(state.player===1?'Ребята всё ещё ищут камни, а у тебя уже рыба.':'Пока ты выбирал место, Андрей уже поймал ещё две.')+' К вечеру будет что жарить.</p>',
-     [['Пора домой',()=>next()],['Ещё заброс',goFish]])
+     [['Пора домой',()=>interview(()=>next())],['Ещё заброс',goFish]])
  }else tone(result==='miss'?130:530,.13,.06,result==='miss'?63:690)
 }
 function towGame(){
@@ -511,7 +511,7 @@ function towTick(){
  $('#tips').hidden=true
  if(!m.buoys.length){
    match=null;walking=0
-   story('Чих-Пых в эфире','«Неквалифицированную грязную работу, выполняют вот эти ребята...»')
+   interview(()=>next('Обе лодки в бухте. Можно причаливать.'))
  }
 }
 function cancelRound(){
@@ -776,9 +776,36 @@ function pause(){
  panel('День '+(state.day+1)+' из 7',titles[state.day],'<p>'+help()+'</p><small>'+(state.replay?'Отдельный день. Основное сохранение не изменится.':storage?'Игра сохраняется после каждого задания в этом браузере.':'Хранилище браузера недоступно. Прогресс живёт до закрытия страницы.')+'</small>',[['Продолжить',resume],['Сменить героя',()=>choose(pause,true)],['Поговорить',()=>company(pause)],['Настройки',()=>settings(pause)],['К цели',()=>{resume();navigate()}],['Дневник',()=>journal(pause)],['Открытка',photo],['В начало дня',()=>start({...progress,day:state.day,replay:state.replay,player:state.player})],['Главное меню',title]],'pause')
 }
 function resume(){setMode('play');updateHud()}
-function start(save){match=null;walking=0;scattered=null;state={...save};cast(save.player??prefs.player);camTilt=.26;cameraYaw=state.yaw;chime();checkpoint();resume();notify(state.free?'Свободная прогулка · В паузе есть выбор места и времени.':state.replay?'Отдельный день · Сохранение недели не изменится.':'Ориентир — золотой ромб. '+(touch?'Кнопка «Идти» ведёт к нему.':'Нажми F, чтобы добраться до него.'),5)}
+function start(save){roadChat=null;match=null;walking=0;scattered=null;state={...save};cast(save.player??prefs.player);camTilt=.26;cameraYaw=state.yaw;chime();checkpoint();resume();notify(state.free?'Свободная прогулка · В паузе есть выбор места и времени.':state.replay?'Отдельный день · Сохранение недели не изменится.':'Ориентир — золотой ромб. '+(touch?'Кнопка «Идти» ведёт к нему.':'Нажми F, чтобы добраться до него.'),5)}
 function checkpoint(){if(!state.free&&!state.replay)write('save',state);stopAuto()}
 function changePosition(p,yaw=state.yaw){state.x=p[0];state.z=p[1];state.yaw=yaw;cameraYaw=yaw}
+let roadChat=null
+function chatWhileMoving(){
+ if(!prefs.tease||!roadChat||!walking||state.free||mode!=='play'||t<toastEnd||t<roadChat.at)return
+ const [id,line]=roadChat.lines[roadChat.index++]
+ notify(crew[id].name+' · '+line,3.8)
+ if(roadChat.index===roadChat.lines.length)roadChat=null
+}
+function interview(after){
+ if(!prefs.tease){after();return}
+ const [id,title,prompt,answers]=reports[state.day],me=state.player
+ const host=id===me?(me===0?5:0):id
+ const opening=id===me?exchange(me,prompt):exchange(host,prompt)
+ const options=answers.map(([answer,reply,callback],index)=>[answer,()=>{
+   const close=()=>{state.anecdote=callback;after()}
+   const actor=id===me?host:me
+   const response=id===me?me:host
+   const pair=exchange(actor,answer)+exchange(response,reply)
+   if(state.day===3&&index===0){
+     panel('На боровине','Местные жители',pair,[['Работаю.',()=>{
+       panel('А кем?','Сборщиком ягод',exchange(actor,'Сборщиком ягод.')+exchange(response,'Понял.'),[['Дальше',close]])
+     }],['Дальше',close]])
+   }else panel('Мобильная студия',title,pair,[['Дальше',close],['Другой дубль',()=>interview(after)]])
+ }])
+ panel('Шалозеро · День '+(state.day+1),title,opening+
+  '<small>'+(id===me?'Ты ведёшь интервью. Выбери реплику для собеседника.':'Твой ответ · '+crew[me].name)+'</small>',
+  [...options,['Выключить камеру',after]])
+}
 function next(line){
  const d=state.day,n=state.stage
  if(state.free){
@@ -797,6 +824,8 @@ function next(line){
  if(d===0&&n===2)changePosition(pier,pi/2)
  if(d===2&&n===1)changePosition([beachWater[0]+3,beachWater[1]+6],pi/2);if(d===2&&n===2)changePosition(beachWater,pi/2)
  state.stage++
+ const lines=onTheWay[state.day+'-'+state.stage]
+ roadChat=lines?{lines,index:0,at:t+1.8}:null
  if(state.stage===days[d].length)state.evening=true
  if(at(3,4))line='Вместе к ручью. Не отстаём.'
  chime();checkpoint();resume();if(line)notify(line,5)
@@ -810,7 +839,7 @@ const chats=['А если мотор Большой Чих Пых, то я те�
 function sleep(){
  const id=state.player,day=state.day
  const line=prefs.tease?(roomB(id)?chats[day]:nightA[day]):'Обсуждаем день. Никто не спешит засыпать.'
- const echo=state.retort&&prefs.tease?'<small>Кто-то снова повторяет твою реплику за ужином. «'+state.retort.text+'»</small>':''
+ const echo=state.retort&&prefs.tease?'<small>С соседних нар доносится знакомое «'+state.retort.text+'»</small>':''
  const body='<p>'+line+'</p>'+echo
  if(state.replay){
    panel(room(id)+' · Отбой','День пройден',body,[['Выбрать день',chapters],['В меню',title]])
@@ -864,7 +893,7 @@ function shootTick(){
        $('#barname').textContent='Банки · '+hits+' из 3'
        if(hits===3){
          match=null
-         story('Государственные испытания',prefs.tease?'«Я пока не понял, как целиться». — «Никто не понял». Все три банки на земле. Промахов за турнир — '+m.misses+'.':'Сбиты все три банки. Пора за грибами.')
+         interview(()=>next('Все банки сбиты. Промахов за турнир — '+m.misses+'.'))
        }
      }
    }
@@ -958,19 +987,20 @@ function interact(){
  if(n===days[d].length){
   const meal=['Уха на огне. За столом решают, кто завтра первым заведёт Чих Пыха.','Рыбу жарим на Диминой сковороде.','У костра рассматриваем двух раков. Один совсем крошечный. Отпускаем обоих.','Машину уже переставили к хижинам. В туалет теперь ходим с сопровождением.','Под тент потянуло дымом. Поменялись местами. Дым тоже.','Наконец-то можно разжать пальцы. Тайга сушит лапы.','Ржавый вспоминает все истории из Huawei, в котором он ни дня не работал.'][d]
   const joke=prefs.absurd?[' Станчек спросил, куда завтра поставить второй.',' Якорь единогласно выбрали главным специалистом по рыбе.',' На берегу требуют показать права на управление шестиместным сапом.',' Стакан объявлен без вести пропавшим.',' Лисички прислали геометку. Просят не публиковать.',' Цепь попросила отпуск.',' Вороны оставили отзыв. «Мало сладкого».'][d]:''
-  supper(meal,joke);return
+  supper(meal,prefs.tease&&state.anecdote?' '+state.anecdote:joke);return
  }
  switch(d+'-'+n){
  case '0-0':story('Всего-то двести кило','Станчек с приятелями привёз сейф для моторов. Берёмся с двух сторон. По команде поднимаем и идём вместе.','Пошли! На повороте надо сменить хват.');break
- case '0-1':minigame('Перехвати свой край',2,()=>next('Ещё чуть-чуть. Правее по ходу!'),1.8);break
+ case '0-1':minigame('Перехвати свой край',2,()=>interview(()=>next('Ещё чуть-чуть. Правее по ходу!')),1.8);break
  case '0-2':story('Миланский сапог',(state.player===0?'У самого берега ты проваливаешься ногой в воду. В сапоге хлюпает.':'У самого берега Чих уходит ногой в воду по самый верх сапога.')+' Сейф установлен.'+(prefs.rough?' «Хрен с ним, с сапогом. Сейф-то сухой?»':prefs.absurd?' Коллекция теперь называется «Осень — озеро».':''));break
  case '1-0':story('Молоко — только вологодское','Позавтракали без спешки. Берём удочки, якорь и кое-что к чаю.');break
  case '1-2':anchor(false);break
  case '1-3':anchor(true);break
  case '1-4':goFish();break
+ case '2-1':interview(()=>next());break
  case '2-2':supGame();break
  case '3-0':story('На сладкое — черника','Первый урок. Выживание со свистком. Ржавый предлагает пройтись за ягодами. Чих идти совсем не хочет. Жарко, а комары, кажется, выбрали именно его.');break
- case '3-1':berryGame();break
+ case '3-1':interview(berryGame);break
  case '3-2':next('Ягод почти нет. А вон там будто кто-то пилит дрова…');break
  case '3-3':panel('Ржавый кричит','Медведь!','<p>Так вот что за звук. За боровиной тяжело дышит медведь. Иваныч и Ржавый тянутся за фальшфейерами. Чих стоит спиной. Вадим ниже остальных и пытается побежать.</p>',[[state.player===3?'Подойти к ребятам':'Окликнуть Вадима',()=>story('Все рядом','Вадим подошёл к вам. Медведя уже не видно. Вместе отходим с криками к пересохшему ручью.')]]);break
  case '3-4':minigame(state.player===0?'Бросай стакан, цепляйся за ребят!':'Стакан летит прочь! Вытащи Чиха',3,()=>story('По пояс','Трое перескочили ручей. Чих провалился почти по пояс и отбросил стакан, чтобы освободить руки. Вместе вытягиваем Диму.','Теперь к знакомой тропе.'),2.3);break
@@ -981,7 +1011,7 @@ function interact(){
  case '4-3':kitchen();break
  case '5-1':minigame('Ухватись за цепь',2,()=>next('Тяни плавно. Чих открыл мобильную студию.'),1.9);break
  case '5-2':towGame();break
- case '6-0':story('Пока все были на воде','Вороны дождались ухода компании. У стола разгром. Вся надежда на багаж Иваныча.');break
+ case '6-0':interview(()=>story('Пока все были на воде','Вороны дождались ухода компании. У стола разгром. Вся надежда на багаж Иваныча.'));break
  case '6-1':picnic();break
  case '6-2':divide();break
  default:next()
@@ -1414,7 +1444,7 @@ function tickRound(){
 function run(now){
  dt=min(.064,(now-last)/1000);last=now;t+=dt
  if(mode==='drive')driveTick()
- if(mode==='play')move()
+ if(mode==='play'){move();chatWhileMoving()}
  if(mode==='play'||mode==='minigame'){
   updateHud();if(mode==='minigame'){tickRound()}
   if(prefs.sound&&t>ambient&&mode==='play'){
