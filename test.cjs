@@ -3,7 +3,8 @@ const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')
 
 // Compile the driver only in memory. It never ships in the offline game.
-function playWeek(){
+function playWeek(id){
+ prefs.player=id;title()
  prefs.sound=false
  const clickFirst=()=>document.querySelector('.actions button').click()
  const fail=why=>{throw Error(why+' '+JSON.stringify([mode,stage(),state]))}
@@ -17,9 +18,25 @@ function playWeek(){
  if(journey||!document.querySelector('#panel').textContent.includes('7 из 7'))fail('road')
  clickFirst()
  clickFirst()
+ const actors=new Set([hero,...friends.map(f=>f.m)])
+ if(actors.size!==6||hero!==crew[id].m)fail('cast')
+ let topics=0
+ for(const f of friends){
+   if(!greetings[f.id][id])fail('greeting')
+   for(let topic=0;topic<stories[f.id].length;topic++){
+     for(let reply=0;reply<2;reply++){
+       talkTo(f)
+       document.querySelectorAll('.actions button')[topic].click()
+       document.querySelectorAll('.actions button')[reply].click()
+       if(!document.querySelector('.speech')||document.querySelector('#panel').textContent.includes('undefined'))fail('dialogue')
+       document.querySelector('.actions button:last-child').click()
+       topics++
+     }
+   }
+ }
  let visits=Array(7).fill(0),rounds=0
  for(let j=0;j<175;j++){
-   if(mode==='finish')return {visits,rounds}
+   if(mode==='finish')return {visits,rounds,topics}
    if(mode==='minigame'){
      rounds++
      let n=0
@@ -66,6 +83,8 @@ function playWeek(){
      continue
    }
    if(mode!=='play')fail('mode')
+   if(state.player!==id)fail('role changed')
+   if(state.stage>days[state.day].length&&stage()[0]!==room(id))fail('wrong cabin')
    const p=target()
    if(D(p)>radius())navigate()
    let n=0
@@ -94,10 +113,14 @@ async function main(){
    page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
    await page.route('https://game.test/**',r=>r.fulfill({contentType:'text/html',body:html}))
    await page.goto('https://game.test/')
-   const result=await page.evaluate(()=>window.playWeek())
-   assert.deepEqual(result.visits,[5,8,6,8,6,6,5])
-   assert.deepEqual(errors,[])
-   console.log('Seven days complete',result)
+   for(let id=0;id<6;id++){
+     const result=await page.evaluate(id=>window.playWeek(id),id)
+     assert.deepEqual(result.visits,[5,8,6,8,6,6,5])
+     assert.equal(result.rounds,7)
+     assert.ok(result.topics>=30)
+     assert.deepEqual(errors,[])
+     console.log('Character',id,'completed 7 days and',result.topics,'conversation branches')
+   }
  }finally{await browser.close()}
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

@@ -124,6 +124,23 @@ input{width:23px;height:23px;accent-color:#ffc861}
  #veil.title{background:linear-gradient(90deg,#08201de8,#0e342ca8 68%,#08201d52)}
 }
 @media(max-height:520px){.title .actions{max-width:560px}.title .sub{margin:2px 0}.title h1{margin-bottom:6px}.title button{padding:8px 12px;font-size:14px}}
+
+#veil.choose #panel{width:min(705px,100%);padding:clamp(16px,3vw,30px)}
+#cast{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.person{padding:9px;display:flex;flex-direction:column;align-items:center;background:#082e2a;color:#fff4db;border:1px solid #fff2;gap:3px}
+.person img{width:clamp(74px,12vh,122px);border-radius:50%;margin:1px 0 5px}
+.person strong{font:600 clamp(14px,1.68vw,18px) Georgia;letter-spacing:-.03em}
+.person span{font-size:12px;color:#edc377}
+.person em{font-size:12px;font-style:normal;font-weight:450;line-height:1.3;color:#c9dbcd}
+.person.chosen,.person:hover{border-color:#ffce73;background:#24574b}
+@media(max-width:550px){#cast{grid-template-columns:repeat(2,1fr);gap:5px}.person{padding:7px}.person em{display:none}.person img{width:68px}.person strong{font-size:14px}.person span{font-size:11px}}
+@media(max-height:550px){.person img{width:53px}.person em{display:none}}
+.speech{display:flex;align-items:center;gap:14px;padding:13px 0}
+.speech+.speech{border-top:1px solid #fff3}
+.speech img{width:64px;height:64px;border-radius:50%;flex:none}
+.speech b{display:block;color:#ffcf80;font-size:13px;margin:0 0 4px}
+#panel .actions button{text-wrap:balance}
+@media(max-width:500px){.speech img{width:46px;height:46px}.speech{font-size:15px}}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>

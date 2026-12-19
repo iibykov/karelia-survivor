@@ -167,7 +167,7 @@ export function plantForest({scene,height,land,edge,west,trail,berry,pathD,touch
   const returnPath=[[168,-277],[134,-235],[90,-193],[61,-166],[23,-108],[-30,-63],[-89,-53]]
   const routes=[trail,berry,returnPath]
   function gap(x,z){
-    return min(hypot(x,z*1.14)-14,abs(z+5)-2.5+max(0,-x,x-110),
+    return min(hypot(x-61,z+164)-6,hypot(x,z*1.14)-14,abs(z+5)-2.5+max(0,-x,x-110),
       hypot(x-168,z+277)-7,hypot(x-172,z+285)-4,hypot(x+129,z+38)-5,
       ...routes.map(path=>pathD(x,z,path)-2.4))
   }
