@@ -281,6 +281,11 @@ export function plantForest({scene,height,land,edge,west,trail,berry,pathD,touch
     const x=r()*440-185,z=-365-r()*23
     skyline.crown(3,x,3,z,3+3*r(),13+r()*18,r()*PI,color(0x5d805e))
   }
+  for(let i=0;i<2700;i++){
+    const x=r()*2270-2040,z=-1410-r()*90+32*sin(x*.016)
+    const h=14+r()*18
+    skyline.crown(3,x,0,z,5+r()*4,h,r()*PI,color(0x5d805e))
+  }
   skyline.finish(scene,leaves,false)
   const fruit=new Batch()
   for(let i=0;i<240;i++){

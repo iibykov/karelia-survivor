@@ -1,3 +1,5 @@
+import {atmosphere} from './atmosphere.js'
+import {surroundings} from './sound.js'
 import * as T from 'three'
 import {shoreHeight,forestFloor,growBanks} from './terrain.js'
 import {plantForest} from './forest.js'
@@ -18,14 +20,8 @@ sun.castShadow=true;sun.shadow.mapSize.setScalar(touch?1024:2048)
 Object.assign(sun.shadow.camera,{left:-28,right:28,top:28,bottom:-28,near:1,far:155})
 sun.shadow.bias=-.00032;sun.shadow.normalBias=.036
 scene.fog=new T.FogExp2(0xc0dfdd,.00097)
-const sky=new T.Mesh(new T.SphereGeometry(2460,40,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new C(0x4297cb)},base:{value:new C(0xffe8c1)},sunset:{value:0}},vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`varying vec3 v;uniform vec3 top,base;uniform float sunset;
-float h(vec2 p){return fract(sin(dot(p,vec2(23.32,74.14)))*8754.23);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}
-void main(){vec3 u=normalize(v);float a=max(.0,u.y); vec3 col=mix(base,top,pow(min(a*1.7,1.),.58));vec2 p=u.xz/(a+.02)*2.;float cloud=n(p)*.65+n(p*3.)*.25+n(p*8.)*.1;col=mix(col,base*1.18,smoothstep(.57,.76,cloud)*smoothstep(.01,.20,a)*.82);float sun=max(0.,dot(u,normalize(vec3(-.84,.5-sunset*.36,-.5))));col+=vec3(1.,.75,.41)*(pow(sun,60.)*.36+smoothstep(.9992,.9996,sun)*1.8);
-gl_FragColor=vec4(col,1.);
-#include <colorspace_fragment>
-}`}))
-scene.add(sky)
+const weather=atmosphere(scene,touch,sun,hemi)
+const {sky,waterMat}=weather
 const group=(root=scene)=>{const a=new T.Group();root.add(a);return a}
 const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,flatShading:true,side:T.DoubleSide})
 const unlit=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
@@ -78,36 +74,12 @@ meshPatch(-260,300,-340,100,2)
 meshPatch(-1780,-260,-340,100,10)
 meshPatch(-1780,300,-1480,-340,10)
 meshPatch(-1780,300,100,400,10)
-const waterMat=new T.ShaderMaterial({uniforms:{time:{value:0},boats:{value:[new T.Vector4(),new T.Vector4()]},tint:{value:new C('#478d9a')}},vertexShader:`varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,fragmentShader:`varying vec3 p;uniform float time;uniform vec3 tint;uniform vec4 boats[2];
-void main(){
-vec3 dir=normalize(cameraPosition-p);
-float a=sin(p.z*3.+sin(p.x*1.3+time)*2.+time*2.7)+sin(p.z*2.2+p.x*.85-time*1.8)+.6*sin(p.z*7.+p.x*3.3-time*2.);
-float glint=smoothstep(1.85,2.44,a);float d=length(cameraPosition-p);
-vec3 color=mix(tint*.55,tint*1.65,clamp(1.-dir.y*3.+a*.12,0.,1.));color+=vec3(.8,.89,.93)*glint*(.3+pow(max(0.,dot(dir,normalize(vec3(1.,.1,.52)))),22.)*2.4);
-color=mix(color,tint*1.3,smoothstep(52.,350.,d)*.8);
-float bay=1.-smoothstep(42.,116.,length(p.xz-vec2(-143.,-41.)));
-float ripple=.5+.5*sin(p.z*7.7+p.x*3.2+a*3.+time*.8);
-vec3 tea=mix(vec3(.026,.034,.024),tint*vec3(.94,.8,.82),pow(1.-dir.y,3.8));
-tea*=.86+.028*a+.06*ripple;
-tea+=vec3(.31,.28,.18)*glint*ripple*.65;
-color=mix(color,tea,bay);
-for (int i=0;i<2;i++){
-  vec2 q=p.xz-boats[i].xy;
-  vec2 f=boats[i].zw;
-  vec2 body=abs(vec2(dot(q,f),dot(q,vec2(f.y,-f.x))));
-  float hull=length(max(body-vec2(1.63,.37),0.));
-  color*=.35+.65*smoothstep(.35,1.32,hull+a*.055);
-}
-gl_FragColor=vec4(color,1.);
-#include <colorspace_fragment>
-}`})
-const lake=new T.Mesh(new T.PlaneGeometry(6000,6000),waterMat);lake.rotation.x=-pi/2;scene.add(lake)
 const obstacles=[]
 function obstacle(x,z,w,d){obstacles.push({x,z,w:w*.5,d:d*.5})}
 const forest=plantForest({scene,blob,height,land,edge,west:z=>edge(z,W),trail,berry,pathD,touch,clock:waterMat.uniforms.time})
 // Keep the camp decorations reproducible regardless of forest density.
 seed=538132798
-for(let i=0;i<210;i++)blob(-2300+rand()*3700,0,-1600-rand()*120,80+rand()*200,90+rand()*118,130,0x486658)
+for(let i=0;i<210;i++)blob(-2300+rand()*3700,0,-1600-rand()*120,80+rand()*200,14+rand()*13,130,0x486658)
 flush(scene,false)
 function grass(x,z,n){
  for(let i=0;i<n;i++){
@@ -240,7 +212,6 @@ for(let i=0;i<210;i++){
 flush()
 const flames=[],smokes=[]
 for(let i=0;i<9;i++){cy(0,.25,0,.19,.74,i%2?0xff711e:0xffd84a,7,0);let m=flush(scene,false,unlit);m.position.set(sin(i*1.47)*.34,Y+.34,cos(i*1.47)*.32);flames.push(m)}
-for(let i=0;i<9;i++){const material=new T.MeshBasicMaterial({color:0xc9d2c5,transparent:true,opacity:.2,depthWrite:false});const m=new T.Mesh(icos,material);scene.add(m);smokes.push(m)}
 const fireLight=new T.PointLight(0xff9439,13,10);fireLight.position.set(0,Y+1.6,0);scene.add(fireLight)
 const torch=new T.SpotLight(0xffe6be,0,14,.62,.81,1.55)
 scene.add(torch,torch.target)
@@ -394,9 +365,9 @@ const days=[
  [['Снова на воду','У ребят барахлит мотор.',pier,'Завести Чих Пыха'],['Второй мотор встал','Подойти к голубой лодке.',[-310,-481],'Взяться за цепь'],['Неквалифицированная работа','Везём вторую лодку на буксире.',[-274,-204],'Перехватить цепь'],['Медленно к берегу','Довести обе лодки до стоянки.',launch,'Выгрузиться']],
  [['Кто здесь хозяйничал?','Ржавый зовёт посмотреть на стол.',stove,'Осмотреть припасы'],['Магия сладкого','Осталось проверить пикап.',car,'Поискать «Пикник»'],['Последний вечер','Поделить один батончик на всю компанию.',fire,'Разделить поровну']]
 ]
-let progress={day:0,stage:0,x:-10,z:-1,yaw:1.91,aboard:false,evening:false},prefs={sound:true,tease:true,absurd:true,rough:false,drink:true}
+let progress={day:0,stage:0,x:-10,z:-1,yaw:1.91,aboard:false,evening:false},prefs={eco:false,sound:true,tease:true,absurd:true,rough:false,drink:true}
 let state={...progress},mode='title',back='play',t=0,dt=0,stepT=0,camTilt=.26,cameraYaw=1.38,walking=0,joy=[0,0],keys={},drag=null,auto=false,route=[],toastEnd=0,match=null,wet=false,ctx,anchorAudio,ambient=0
-let storage=true
+let storage=true, mixSound
 function read(k,def){try{return JSON.parse(localStorage.getItem('shal6'+k))??def}catch{return def}}
 function write(k,v){try{localStorage.setItem('shal6'+k,JSON.stringify(v))}catch{storage=false}}
 prefs={...prefs,...read('options',{})}
@@ -410,6 +381,7 @@ function tone(f,len=.13,vol=.09,end=f,wait=0,type='sine'){
  try{
  ctx??=new (window.AudioContext||window.webkitAudioContext)()
  if(ctx.state==='suspended')ctx.resume()
+ mixSound??=surroundings(ctx)
  const a=ctx.createOscillator(),g=ctx.createGain(),start=ctx.currentTime+wait
  a.type=type;a.frequency.setValueAtTime(f,start);a.frequency.exponentialRampToValueAtTime(end,start+len)
  g.gain.setValueAtTime(.0001,start);g.gain.linearRampToValueAtTime(vol,start+.012);g.gain.exponentialRampToValueAtTime(.0001,start+len)
@@ -442,7 +414,7 @@ function intro(){panel('День первый · Заезд','Добро пож�
 function help(){return touch?'Слева движение, справа проводи пальцем для обзора. Нажми ладонь для действия. «Идти» ведёт к цели.':'WASD или стрелки — движение, Shift — бег. Для обзора веди мышью с зажатой кнопкой. E — действие, F — идти к цели, M — карта, Esc — пауза.'}
 function settings(ret){
  back=ret===title?'title':'pause'
- const labels=[['sound','Звуки'],['tease','Дружеские подколы'],['absurd','Абсурд'],['rough','Крепкие выражения'],['drink','Упоминания алкоголя']]
+ const labels=[['sound','Звуки'],['eco','Лёгкая графика'],['tease','Дружеские подколы'],['absurd','Абсурд'],['rough','Крепкие выражения'],['drink','Упоминания алкоголя']]
  panel('Тон поездки','Настройки',labels.map(([k,name])=>'<label>'+name+'<input id="opt'+k+'" type="checkbox" '+(prefs[k]?'checked':'')+'></label>').join('')+'<small>Истории собраны из ваших поездок. В игровых диалогах есть вымышленные фразы.</small>',[['Готово',ret]],'settings')
  labels.forEach(([k])=>$('#opt'+k).onchange=e=>{prefs[k]=e.target.checked;write('options',prefs);if(!prefs.sound)anchorAudio?.pause()})
 }
@@ -626,7 +598,8 @@ onkeyup=e=>delete keys[e.code]
 onblur=()=>{keys={};resetStick();if(mode==='play')pause()}
 function updateHud(){
  const [name,desc,p,action]=stage(),len=D(p)
- $('#day').textContent='День '+(state.day+1)+' / 7 · '+(state.evening?'Вечер':state.stage===0?'Утро':'День')
+ const hour=clockHour()
+ $('#day').textContent='День '+(state.day+1)+' / 7 · '+String(Math.floor(hour)%24).padStart(2,'0')+':'+String(Math.round(hour%1*60)).padStart(2,'0')
  $('#mission').textContent=name;$('#hint').textContent=desc
  $('#dist').textContent=Math.round(len)+' м'
  $('#aim').hidden=len<radius()||mode==='minigame'
@@ -647,7 +620,14 @@ function collide(x,z){
  return obstacles.some(o=>abs(o.x-x)<o.w+.24&&abs(o.z-z)<o.d+.24)
 }
 function smoothAng(a,b,k){return a+Math.atan2(sin(b-a),cos(b-a))*k}
-let lastP=null,ta=0,speed=0
+let speed=0
+const hours=[
+ [10,12,16],[8,9,12,14,16,21],[9,12,15,21],
+ [10,12,14,15,16,18],[9,11,13,17],[9,14,18,21],[10,14,19]
+]
+function clockHour(){
+ return hours[state.day][state.stage]??(state.stage===days[state.day].length?22.6:25.75)
+}
 function move(){
  if(at(2,2)){walking=0;stopAuto();return}
  let x=state.x,z=state.z,sa=sin(cameraYaw),ca=cos(cameraYaw),forward=aKey('KeyW','ArrowUp')-aKey('KeyS','ArrowDown')+joy[1],side=aKey('KeyD','ArrowRight')-aKey('KeyA','ArrowLeft')+joy[0]
@@ -673,27 +653,45 @@ function move(){
   if(!auto&&state.x===x&&state.z===z&&t>toastEnd)notify('Здесь не пройти. Можно включить маршрут.',2)
  }
 }
-function lightWorld(){
- let k=state.evening?1:0
- if(state.aboard&&target()===launch)k=.52
- if(k!==ta){
-  ta=k
-  scene.fog.color.set(0xbddedb).lerp(new C(0x706882),k)
-  sun.color.set(0xffedc2).lerp(new C(0xff9c5d),k);sun.intensity=2.35-1.95*k
-  hemi.color.set(0xfffaff).lerp(new C(0x879bd8),k);hemi.intensity=1.6-.82*k
-  sky.material.uniforms.top.value.set(0x4297cb).lerp(new C(0x172852),k)
-  sky.material.uniforms.base.value.set(0xffe8c1).lerp(new C(0xe1825b),k)
-  sky.material.uniforms.sunset.value=k
-  waterMat.uniforms.tint.value.set(0x478d9a).lerp(new C(0x514b64),k)
- }
+// Warm lit windows, soft wood smoke, airborne sparks.
+const glass=new T.MeshBasicMaterial({color:0xffbd63,transparent:true})
+for(const cabin of cabins)for(const k of [-1,1]){
+ const pane=new T.Mesh(new T.BoxGeometry(1.11,.92,.012),glass)
+ pane.position.set(1.72*k,1.43,-2.353)
+ cabin.add(pane)
 }
+const smokeMap=document.createElement('canvas')
+smokeMap.width=smokeMap.height=96
+const brush=smokeMap.getContext('2d')
+for(let i=0;i<32;i++){
+ const a=i*2.39,x=48+Math.sin(a)*i*.68,y=48+Math.cos(a)*i*.68
+ const grad=brush.createRadialGradient(x,y,0,x,y,23)
+ grad.addColorStop(0,'rgba(255,255,255,.32)')
+ grad.addColorStop(1,'rgba(255,255,255,0)')
+ brush.fillStyle=grad;brush.fillRect(0,0,96,96)
+}
+const vapor=new T.CanvasTexture(smokeMap)
+for(let i=0;i<19;i++){
+ const m=new T.Sprite(new T.SpriteMaterial({map:vapor,depthWrite:false,color:0xd9d3be}))
+ scene.add(m);smokes.push(m)
+}
+const sparks=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(126),3)),
+ new T.PointsMaterial({color:0xffbb39,size:.046,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+scene.add(sparks)
 function stepScene(){
  const {x,z,day,stage:n,aboard}=state
  const intro=mode==='title'||mode==='settings'&&back==='title'
  const y=aboard?0:height(x,z),carrying=day===0&&n>=1&&n<=2,hunt=day===3&&n>0&&n<6
- lightWorld()
+ const skyState=weather.update(intro?-1:day,intro?19.8:clockHour(),dt,t,intro?0:x,intro?0:z,day===4&&n<4&&!intro?.92:0)
+ const {rain,night,dusk}=skyState
+ glass.opacity=.87*dusk
+ lamp.intensity=4+dusk*17
+ const near=Math.max(0,1-land(x,z)/23)
+ mixSound?.(prefs.sound&&!document.hidden&&['play','minigame'].includes(mode),t,walking,aboard,near,cl(1-hypot(x,z)/11,0,1),rain,at(3,3)&&D(target())<50)
+ renderer.shadowMap.enabled=!prefs.eco
+ sun.castShadow=!aboard&&!prefs.eco
  const wooded=cl((land(x,z)-12)/40,0,1)*cl((hypot(x,z)-10)/24,0,1)
- scene.fog.density=.00097+wooded*.0105
+ scene.fog.density=.00085+wooded*.0105+rain*.0025
  hero.position.set(x,y,z);hero.rotation.y=state.yaw;hero.visible=!intro
  animateMan(hero,stepT,aboard?0:walking,carrying)
  if(aboard){boat.position.set(x,.04+sin(t*2.7)*.07,z);boat.rotation.set(.022*sin(t*2),state.yaw,.03*cos(2*t),'YXZ');hero.position.y=.48+boat.position.y;hero.position.z-=cos(state.yaw)*.57;hero.position.x-=sin(state.yaw)*.57}
@@ -767,9 +765,21 @@ function stepScene(){
  bear.visible=at(3,3)&&D(target())<20
  bear.position.set(172,height(172,-285),-285);bear.rotation.y=-.43
  flames.forEach((f,i)=>f.scale.y=.7+.46*sin(8*t+i*3)+.24*sin(13*t+i))
- smokes.forEach((f,i)=>{const a=(t*.22+i/9)%1;f.position.set(.17*sin(i+t)+a*.35,Y+.9+3.1*a,a*a*(state.evening?8:2.5));f.scale.setScalar(.14+.58*a);f.material.opacity=.29*(1-a)})
+ smokes.forEach((f,i)=>{
+   const a=(t*.19+i/smokes.length)%1
+   f.position.set(.26*sin(i+t)+a*.53,Y+.66+3.45*a,a*a*(dusk*6+2.5))
+   f.scale.setScalar(.7+2.9*a)
+   f.material.rotation=i+t*.29
+   f.material.opacity=.19*(1-a)
+ })
+ const pts=sparks.geometry.attributes.position
+ for(let i=0;i<pts.count;i++){
+   const a=(t*.56+i*.236)%1
+   pts.setXYZ(i,.39*sin(i*3+t*4*a),Y+.39+a*(1.9+cos(i)),cos(i*13)*.32+a*a*.58)
+ }
+ pts.needsUpdate=true
  // Keep the path legible in the evening, without lighting up the forest.
- torch.intensity=state.evening&&!aboard&&!intro?48*cl((-x-9)/12,0,1):0
+ torch.intensity=!aboard&&!intro?night*90*cl((hypot(x,z)-10)/12,0,1):0
  if(torch.intensity){
    const u=sin(cameraYaw),v=cos(cameraYaw)
    torch.position.set(x+u*.36,y+1.66,z+v*.36)
@@ -778,7 +788,6 @@ function stepScene(){
  fireLight.intensity=(state.evening?28:10)+3*sin(10*t)
  waterMat.uniforms.time.value=t
  const p=target();marker.position.set(p[0],(aboard?0:height(...p))+(at(0,0)?1.9:2.6)+sin(t*2)*.16,p[1]);marker.visible=!intro&&!bear.visible&&D(p)>radius()*.8;marker.rotation.y=t*1.75
- const sx=state.aboard?0:x,sz=state.aboard?0:z;sun.position.set(sx-26,65,sz-29);sun.target.position.set(sx,0,sz);sun.castShadow=!state.aboard
  if(intro){
   camera.position.set(-13+.8*sin(t*.13),Y+3.55,-4+1.5*cos(t*.13));camera.lookAt(-.9,Y+1.65,-.25)
  }else{
@@ -817,7 +826,9 @@ function run(now){
    if(!state.aboard){tone(1900,.18,.012,2610);tone(1840,.2,.012,2240,.21)}
   }
  }
- stepScene();renderer.render(scene,camera);requestAnimationFrame(run)
+ stepScene()
+ weather.reflect(renderer,camera,state.aboard||land(state.x,state.z)<30,t,prefs.eco)
+ renderer.render(scene,camera);requestAnimationFrame(run)
 }
 title()
 requestAnimationFrame(run)
