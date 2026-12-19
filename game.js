@@ -1,0 +1,818 @@
+import * as T from 'three'
+import sounds from './audio.json'
+const $=s=>document.querySelector(s),pi=Math.PI,TA=pi*2,{sin,cos,hypot,min,max,abs,sqrt}=Math,cl=(a,l,h)=>max(l,min(h,a)),lerp=(a,b,k)=>a+(b-a)*k,V=T.Vector3,C=T.Color
+let seed=31412
+const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),pick=a=>a[Math.floor(rand()*a.length)]
+const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
+const canvas=$('#view'),scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.08,3200)
+let renderer
+try{renderer=new T.WebGLRenderer({canvas,antialias:!touch,powerPreference:'high-performance'})}catch(e){$('#panel').innerHTML='<h2>Не удалось включить 3D</h2>Открой файл в браузере с поддержкой WebGL 2 и аппаратным ускорением.';throw e}
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(min(devicePixelRatio,touch?1.15:1.55,Math.sqrt(2350000/(innerWidth*innerHeight))));renderer.setSize(innerWidth,innerHeight,false)}
+resize();addEventListener('resize',resize)
+const sun=new T.DirectionalLight(0xffedc2,2.4),hemi=new T.HemisphereLight(0xfffaff,0x849571,1.63)
+scene.add(sun,sun.target,hemi)
+sun.castShadow=true;sun.shadow.mapSize.setScalar(touch?1024:2048)
+Object.assign(sun.shadow.camera,{left:-28,right:28,top:28,bottom:-28,near:1,far:155})
+sun.shadow.bias=-.00032;sun.shadow.normalBias=.036
+scene.fog=new T.FogExp2(0xc0dfdd,.00097)
+const sky=new T.Mesh(new T.SphereGeometry(2460,40,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new C(0x4297cb)},base:{value:new C(0xffe8c1)},sunset:{value:0}},vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`varying vec3 v;uniform vec3 top,base;uniform float sunset;
+float h(vec2 p){return fract(sin(dot(p,vec2(23.32,74.14)))*8754.23);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}
+void main(){vec3 u=normalize(v);float a=max(.0,u.y); vec3 col=mix(base,top,pow(min(a*1.7,1.),.58));vec2 p=u.xz/(a+.02)*2.;float cloud=n(p)*.65+n(p*3.)*.25+n(p*8.)*.1;col=mix(col,base*1.18,smoothstep(.57,.76,cloud)*smoothstep(.01,.20,a)*.82);float sun=max(0.,dot(u,normalize(vec3(-.84,.5-sunset*.36,-.5))));col+=vec3(1.,.75,.41)*(pow(sun,60.)*.36+smoothstep(.9992,.9996,sun)*1.8);
+gl_FragColor=vec4(col,1.);
+#include <colorspace_fragment>
+}`}))
+scene.add(sky)
+const group=(root=scene)=>{const a=new T.Group();root.add(a);return a}
+const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,flatShading:true,side:T.DoubleSide})
+const unlit=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+const boxg=new T.BoxGeometry(),icos=new T.DodecahedronGeometry(1,0),geos={},tmp=new T.Matrix4(),rot=new T.Quaternion(),vert=new V(),col=new C()
+let pos=[],cols=[]
+function tri(a,b,c,color){col.set(color);pos.push(...a,...b,...c);for(let i=0;i<3;i++)cols.push(col.r,col.g,col.b)}
+function geom(g,x,y,z,w,h,d,c,rx=0,ry=0,rz=0){
+ if(!g.userData.flat)g.userData.flat=(g.index?g.toNonIndexed():g).attributes.position.array
+ const ar=g.userData.flat
+ if(rx instanceof T.Quaternion)rot.copy(rx);else rot.setFromEuler(new T.Euler(rx,ry,rz,'YXZ'))
+ tmp.compose(vert.set(x,y,z),rot,new V(w,h,d));col.set(c)
+ for(let i=0;i<ar.length;i+=3){vert.fromArray(ar,i).applyMatrix4(tmp);pos.push(vert.x,vert.y,vert.z);cols.push(col.r,col.g,col.b)}
+}
+const box=(x,y,z,w,h,d,c,...r)=>geom(boxg,x,y,z,w,h,d,c,...r)
+function cylinder(n,k){return geos[n+'_'+k]??=new T.CylinderGeometry(k,1,1,n)}
+const cy=(x,y,z,r,h,c,n=8,k=1,...angles)=>geom(cylinder(n,k),x,y,z,r,h,r,c,...angles)
+const blob=(x,y,z,w,h,d,c,...r)=>geom(icos,x,y,z,w,h,d,c,...r)
+function bar(a,b,r,c,n=6){const v=new V(...b).sub(new V(...a));let q=new T.Quaternion().setFromUnitVectors(new V(0,1,0),v.clone().normalize());cy((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,v.length(),c,n,1,q)}
+function flush(root=scene,shadow=true,material=mat){
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(cols,3));g.computeVertexNormals()
+ const mesh=new T.Mesh(g,material);mesh.castShadow=shadow;mesh.receiveShadow=true;root.add(mesh);pos=[];cols=[];return mesh
+}
+const E=[[-1600,200],[-1130,110],[-930,-20],[-880,-84],[-819,-158],[-775,-172],[-730,-191],[-700,-151],[-630,-21],[-580,-19],[-520,-20],[-450,-38],[-390,-86],[-355,-109],[-290,-126],[-230,-153],[-180,-197],[-140,-208],[-120,-213],[-106,-198],[-90,-189],[-70,-155],[-58,-149],[-50,-155],[-41,-133.7],[-34,-134],[-20,-132],[0,-110],[25,-94],[80,-88],[110,-130],[220,-245],[400,-270]]
+const W=[[-1600,-2200],[-1140,-1440],[-920,-1390],[-860,-1371],[-820,-1380],[-790,-1362],[-775,-1357],[-730,-1306],[-700,-1294],[-630,-1204],[-585,-1112],[-520,-1074],[-450,-1041],[-390,-984],[-355,-966],[-290,-864],[-230,-729],[-180,-548],[-140,-432],[-120,-408],[-106,-391],[-90,-378],[-70,-386],[-58,-368],[-40,-386],[-30,-387],[0,-387],[10,-378],[30,-336],[50,-315],[80,-240],[110,-195],[220,-300],[400,-295]]
+const trail=[[0,0],[-15,-1.7],[-36.8,-7.3],[-51,-14],[-61,-22.8],[-69.6,-32],[-77.5,-41.6],[-86.8,-51],[-92,-56],[-98,-56],[-103,-54],[-109,-52],[-115,-47],[-122,-44.5],[-133.35,-41]]
+const berry=[[0,0],[24,-4],[58,-32],[76,-83],[130,-127],[143,-203],[168,-277]]
+function edge(z,arr=E){let i=1;while(i<arr.length-1&&z>arr[i][0])i++;let [a,b]=arr[i-1],[u,v]=arr[i];return lerp(b,v,cl((z-a)/(u-a),0,1))}
+function land(x,z){return max(x-edge(z),edge(z,W)-x)}
+function height(x,z){
+ const d=land(x,z),r=hypot(x,z)
+ if(d<0)return max(-3,d*.4)
+ const hump=sin(x*.07)*cos(z*.044)*.9+cos(z*.11+x*.15)*.29+sin(z*.023-x*.017)*1.4
+ return min(1,d/70)*(6.6+hump*cl((r-18)/20,0,1))+min(1.3,d*.25)
+}
+function pathD(x,z,path){let d=1e5;for(let i=1;i<path.length;i++){let [a,b]=path[i-1],dx=path[i][0]-a,dz=path[i][1]-b,t=cl(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz),0,1);d=min(d,hypot(x-a-dx*t,z-b-dz*t))}return d}
+const clearing=(x,z)=>min(pathD(x,z,trail)-1.75,pathD(x,z,berry)-1.4,hypot(x,z*1.14)-16,abs(z+5)-2.5+max(0,-x,x-110),hypot(x-168,z+277)-12)
+function ground(x,z){const d=land(x,z),r=clearing(x,z)
+ const c=d<3?0xc2aa74:r<0?(r<-3?0xb39763:0xae9563):r<2?0x8e984a:pick([0x6a8547,0x738945,0x698245,0x5c773b])
+ return new C(c).multiplyScalar(.86+.24*rand())}
+function meshPatch(x0,x1,z0,z1,step){
+ for(let z=z0;z<z1;z+=step)for(let x=x0;x<x1;x+=step){
+  let a=[x,height(x,z),z],b=[x+step,height(x+step,z),z],c=[x,height(x,z+step),z+step],d=[x+step,height(x+step,z+step),z+step]
+  if(max(a[1],b[1],c[1],d[1])<0)continue
+  const co=ground(x+step/2,z+step/2)
+  tri(a,c,b,co);tri(c,d,b,co.multiplyScalar(.94+rand()*.1))
+ }flush(scene,false)
+}
+meshPatch(-260,300,-340,100,2)
+meshPatch(-1780,-260,-340,100,10)
+meshPatch(-1780,300,-1480,-340,10)
+meshPatch(-1780,300,100,400,10)
+const waterMat=new T.ShaderMaterial({uniforms:{time:{value:0},tint:{value:new C('#478d9a')}},vertexShader:`varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,fragmentShader:`varying vec3 p;uniform float time;uniform vec3 tint;
+void main(){
+vec3 dir=normalize(cameraPosition-p);
+float a=sin(p.z*3.+sin(p.x*1.3+time)*2.+time*2.7)+sin(p.z*2.2+p.x*.85-time*1.8)+.6*sin(p.z*7.+p.x*3.3-time*2.);
+float glint=smoothstep(1.85,2.44,a);float d=length(cameraPosition-p);
+vec3 color=mix(tint*.55,tint*1.65,clamp(1.-dir.y*3.+a*.12,0.,1.));color+=vec3(.8,.89,.93)*glint*(.3+pow(max(0.,dot(dir,normalize(vec3(1.,.1,.52)))),22.)*2.4);
+color=mix(color,tint*1.3,smoothstep(52.,350.,d)*.8);
+gl_FragColor=vec4(color,1.);
+#include <colorspace_fragment>
+}`})
+const lake=new T.Mesh(new T.PlaneGeometry(6000,6000),waterMat);lake.rotation.x=-pi/2;scene.add(lake)
+const obstacles=[]
+function obstacle(x,z,w,d){obstacles.push({x,z,w:w*.5,d:d*.5})}
+function pine(x,z,s,near){
+ let y=height(x,z)-.16,l=pick([0x225342,0x335d40,0x254d39,0x376548,0x224d43]),k=new C(l)
+ if(near)cy(x,y+s*.42,z,s*.022,s*.84,0x654332,7,.54)
+ const layers=near?5:3
+ for(let j=0;j<layers;j++){
+  const t=j/layers
+  cy(x,y+s*((near?.32:.12)+t*.7),z,s*(.184-t*.125),s*(near?.33:.56),k.clone().multiplyScalar(.75+t*.78),near?8:5,0,0,rand()*TA)
+ }
+}
+function birch(x,z,s){
+ let y=height(x,z),b=rand()-.5
+ bar([x,y-.15,z],[x+b,y+s*.87,z],.138,0xe3dbc1)
+ for(let i=0;i<12;i++){let t=rand()*.7;cy(x+b*t,y+s*t,z,.145,.05+rand()*.1,0x514735,6)}
+ for(let i=0;i<7;i++){
+  const a=rand()*TA,q=s*(.6+rand()*.33),X=x+b+cos(a)*1.45,Z=z+sin(a)*1.45
+  bar([x+b*.7,y+q-1.6,z],[X,y+q,Z],.046,0x575032)
+  blob(X,y+q,Z,s*.152,s*.18,s*.156,pick([0x65943e,0x7ca249,0x96b94a,0x579040]))
+ }
+}
+for(let ix=-200;ix<240;ix+=40)for(let iz=-360;iz<100;iz+=40){
+ for(let i=0;i<47;i++){
+  const x=ix+40*rand(),z=iz+40*rand()
+  if(land(x,z)<4||clearing(x,z)<2.1)continue
+  if(rand()<.14&&min(hypot(x,z),pathD(x,z,trail),pathD(x,z,berry))<29)birch(x,z,7+rand()*6);else pine(x,z,6+rand()*12,true)
+ }
+ if(pos.length)flush()
+}
+for(let i=0;i<4800;i++){
+ const z=rand()*1420-1220,x=rand()<.5?edge(z)+3+rand()*90:edge(z,W)-3-rand()*90
+ if(x>-200&&z>-360)continue
+ pine(x,z,11+rand()*20,false)
+ if(pos.length>180000)flush(scene,false)
+}
+if(pos.length)flush(scene,false)
+for(let i=0;i<210;i++)blob(-2300+rand()*3700,0,-1600-rand()*120,80+rand()*200,90+rand()*118,130,0x486658)
+flush(scene,false)
+function grass(x,z,n){
+ for(let i=0;i<n;i++){
+ let X=x+rand()*2-1,Z=z+rand()*2-1,y=height(X,Z),h=.14+rand()*.36
+ if(land(X,Z)<-.4)continue
+ const co=pick([0x92ab3c,0x6e9332,0xd1bf59,0x567b39])
+ tri([X-.047,y-.04,Z],[X+rand()*.25,y+h,Z+.06],[X+.05,y-.04,Z],co)
+ if(i===2&&rand()<.39){bar([X,y,Z],[X,y+.55,Z],.014,0x667e37,4);cy(X,y+.59,Z,.06,.24,pick([0xd95690,0xe47fa4,0xe7d8ab]),5,.25)}
+ }}
+for(let i=0;i<2650;i++){
+ const x=rand()*188-155,z=rand()*90-68,q=clearing(x,z)
+ if(land(x,z)<0||q<-1||q>9)continue
+ grass(x,z,18)
+ if(q>1&&rand()<.16)blob(x,height(x,z),z,.7,.32,.58,0x727867)
+}
+for(let i=0;i<900;i++){const x=rand()*29-14,z=rand()*25-12;if(hypot(x,z)<12&&rand()<.89)continue
+ if(i%2)grass(x,z,12);else blob(x,height(x,z),z,.05+rand()*.09,.03,.067,0x94846b)}
+flush(scene,false)
+const Y=height(0,0),wood=0x9c5e33,dark=0x543b2d,iron=0x303b40,red=0x994735,light=0xe7be82,cream=0xeddcaa
+const cabins=[]
+function plank(w,h,text,color='#ffdda0'){
+ let c=document.createElement('canvas');c.width=512;c.height=128;let g=c.getContext('2d')
+ g.fillStyle='#563a25';g.fillRect(0,0,512,128);g.strokeStyle=color;g.lineWidth=5;g.strokeRect(6,6,500,116);g.fillStyle=color;g.font='bold 72px Arial';g.textAlign='center';g.fillText(text,256,89,480)
+ let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace
+ return new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
+}
+function cabin(x,z,label,b){
+ const root=group();root.position.set(x,Y,z);cabins.push(root)
+ const timber=b?0x9a5638:0xa27b51
+ for(let i=0;i<15;i++){
+  const h=.29+i*.177,co=new C(timber).multiplyScalar(.73+rand()*.36)
+  box(0,h,2.1,5.9,.171,.23,co)
+  for(const k of [-1,1]){
+    box(k*2.83,h,0,.24,.17,4.59,co)
+    if(i>11)continue
+    box(k*1.72,h,-2.1,2.2,.17,.22,co)
+  }
+  if(i>=12)box(0,h,-2.1,5.85,.17,.22,co)
+ }
+ for(let i=0;i<10;i++){let w=5.8-i*.57;for(let k of [-1,1])box(0,2.9+i*.14,k*2.11,w,.144,.2,timber)}
+ box(0,.15,0,5.85,.17,4.4,dark)
+ for(let i=0;i<21;i++)box(0,.24,2.05-i*.205,5.54,.06,.196,b?red:wood)
+ for(const k of [-1,1]){
+  box(k*.68,1.31,-2.25,.13,2.27,.14,light)
+  box(k*2.75,1.51,-2.24,.15,2.8,.14,dark)
+  box(k*1.62,3.54,0,3.75,.15,5.2,0x354548,0,0,-k*.46)
+  for(let i=0;i<=15;i++)box(k*1.63,3.63,-2.54+i*.34,3.72,.05,.04,0x536064,0,0,-k*.46)
+  box(k*1.62,3.54,-2.62,3.83,.19,.14,light,0,0,-k*.46)
+  box(k*1.72,1.43,-2.245,1.28,1.09,.08,cream)
+  box(k*1.72,1.43,-2.31,1.12,.93,.07,0x345661)
+  box(k*1.72,1.43,-2.36,.055,.93,.04,cream)
+  box(k*1.72,1.43,-2.36,1.12,.055,.04,cream)
+  box(k*1.72,.87,-2.36,1.42,.09,.26,light)
+  for(let level=0;level<(b?1:2);level++){
+   box(k*1.98,.65+level*.97,.32,1.3,.23,2.75,wood)
+   box(k*1.98,.81+level*.97,.32,1.18,.18,2.55,k===1?0x4d736a:0x5e688b)
+   box(k*1.98,.96+level*.97,1.26,1.05,.15,.54,cream)
+  }
+  obstacle(x+k*2.86,z,.31,4.5);obstacle(x+k*1.77,z-2.1,2.16,.25)
+ }
+ obstacle(x,z+2.1,5.8,.2)
+ box(0,.1,-2.5,1.75,.21,.69,wood)
+ box(-1.85,4.13,.91,.32,1.85,.36,iron);box(-1.85,5.03,.91,.48,.12,.46,iron)
+ const board=plank(2.5,.57,label);board.position.set(0,2.98,-2.65);board.rotation.y=pi;root.add(board)
+ const roster=plank(3.28,.65,b?'ИВАНЫЧ  •  ЧИХ':'АНДРЕЙ  •  КАРЕЛ  •  СТС  •  РЖАВЫЙ')
+ roster.position.set(0,2.1,1.94);roster.rotation.y=pi;root.add(roster)
+ flush(root)
+}
+cabin(-7,7.8,'КОРПУС Б',true);cabin(9,7,'КОРПУС А',false)
+function vehicle(x,z,color){
+ for(let f of [-1,1])for(let s of [-1,1]){
+  const X=x+f*1.53
+  cy(X,Y+.49,z+s*.91,.49,.39,0x242526,14,1,pi/2)
+  cy(X,Y+.49,z+s*1.12,.28,.05,0xa6a49c,10,1,pi/2)
+  cy(X,Y+.49,z+s*1.155,.13,.06,iron,8,1,pi/2)
+  box(x+f*2.49,Y+1,z+s*.69,.09,.21,.44,f>0?0xffe6a1:0xca4026)
+ }
+ box(x,Y+.85,z,4.98,.72,1.97,color);box(x+.52,Y+1.53,z,2.39,.76,1.79,0x304755)
+ box(x+.52,Y+1.94,z,2.38,.14,1.94,color)
+ for(let i of [-.65,.42,1.69])box(x+i,Y+1.55,z,.11,.73,1.85,color)
+ for(let s of [-1,1]){box(x-1.6,Y+1.33,z+s*.94,1.8,.41,.13,color);box(x+s*2.51,Y+.62,z,.16,.2,2,iron)}
+ box(x-1.62,Y+1.21,z,1.72,.06,1.72,iron);box(x-2.42,Y+1.33,z,.15,.41,1.89,color)
+ box(x+2.51,Y+.93,z,.11,.45,.75,iron)
+ obstacle(x,z,5,2.2)
+}
+vehicle(3,-8,0x252f35);vehicle(10,-6,0xe4ddca)
+for(let f of [-1,1])for(let k of [-1,1]){
+ cy(f*2.85,Y+1.3,7.5+k*1.92,.079,2.7,dark)
+ bar([0,Y+3.33,7.5+k*2],[f*2.9,Y+2.53,7.5+k*2],.058,wood)
+}
+for(let s of [-1,1]){
+ box(s*1.53,Y+2.94,7.5,3.24,.079,4.48,0x222e36,0,0,-s*.261)
+ box(s*3.08,Y+2.4,7.5,.065,.34,4.48,0x222e36)
+ box(0,Y+.45,7.5+s*1.13,4.3,.14,.39,wood)
+ for(let k of [-1,1]){
+  box(k*1.6,Y+.45,7.5+s*.38,.12,.89,.12,wood)
+  box(k*1.6,Y+.21,7.5+s*1.13,.2,.44,.28,dark)
+ }
+}
+box(0,Y+.89,7.5,4.44,.12,1.34,wood)
+for(let i=0;i<12;i++)for(let j=0;j<4;j++)box(-1.98+i*.36,Y+.957,7+j*.33,.36,.02,.33,(i+j)%2===0?0xcd5f49:cream)
+for(let i=0;i<10;i++)cy(-1.8+rand()*3.5,Y+1,7+rand(),.13,.12,pick([cream,iron,0xffac41]),10)
+for(let i=0;i<4;i++){cy(i*.28-1.97,Y+1.14,7.42,.091,.35,0x387459);cy(i*.28-1.97,Y+1.34,7.42,.04,.16,0x254930)}
+obstacle(0,7.5,4.33,2.48)
+for(let i=0;i<12;i++)blob(1.02*cos(i/6*pi),Y+.16,1.02*sin(i/6*pi),.29,.21,.27,pick([0x62584d,0x887567,0x655f57]))
+for(let i=0;i<5;i++)cy(0,Y+.17+rand()*.18,0,.12,1.45,dark,7,1,pi/2,i)
+for(let s of [-1,1])bar([s*.89,Y,0],[0,Y+2,0],.05,iron)
+cy(0,Y+1.23,0,.027,1.2,iron);cy(0,Y+.83,0,.34,.45,iron,12,1.18);cy(0,Y+1.06,0,.43,.06,0x68787b,12)
+for(let i=0;i<5;i++)for(let j=0;j<5-i;j++)cy(5+.37*j+.18*i,Y+.2+.3*i,4,.183,1.53,pick([wood,dark,light]),8,1,pi/2)
+cy(7,Y+.55,-2.9,.44,1.05,0x417469,12);for(let h of [.22,.85])cy(7,Y+h,-2.9,.46,.05,iron,12)
+for(let k of [-1,1])cy(8+k*3,Y+1.04,-3,.075,2.13,dark)
+bar([5,Y+2,-3],[11,Y+2,-3],.019,cream)
+for(let i=0;i<4;i++)box(5.5+i*1.18,Y+1.34,-3,.76,1.32,.04,[0x59818c,0xe6a558,0x994835,0xcacbbc][i])
+obstacle(0,0,1.62,1.62)
+const wc=[-3,-15]
+box(-3,Y+1.07,-15,1.55,2.35,1.4,wood);box(-3,Y+2.26,-15,1.86,.13,1.85,iron,.12)
+box(-3,Y+1,-14.28,1.01,2,.07,dark);cy(-3,Y+1.56,-14.23,.14,.08,0x151713,10,1,pi/2)
+obstacle(-3,-15,1.55,1.4)
+for(let j=0;j<15;j++){
+ let x=-3+rand()*2,z=-13.6+rand()*1.5
+ cy(x,Y+.125,z,.047,.22,0xe69429,6,1.3);cy(x,Y+.24,z,.075,.09,0xffb52c,8,2.15)
+}
+for(let i=0;i<8;i++){const x=-130+i*.46,z=-41+(rand()-.5)*3;blob(x,height(x,z),z,.34,.2,.26,0x8e8978)}
+for(let i=0;i<210;i++){
+ let z=-35+rand()*19,x=edge(z)+rand()*3-1.2;let y=height(x,z)
+ bar([x,y,z],[x+.11,y+.35+rand()*.5,z],.021,0x95a347,4)
+}
+for(let i=0;i<240;i++){let x=(i<200?77:168)+(rand()-.5)*21,z=(i<200?-83:-277)+(rand()-.5)*22,y=height(x,z);blob(x,y+.16,z,.47,.3,.49,0x4f7833);for(let j=0;j<4;j++)blob(x+rand()*.4,y+.4,z+rand()*.27,.045,.05,.05,0x41458d)}
+flush()
+const flames=[],smokes=[]
+for(let i=0;i<9;i++){cy(0,.25,0,.19,.74,i%2?0xff711e:0xffd84a,7,0);let m=flush(scene,false,unlit);m.position.set(sin(i*1.47)*.34,Y+.34,cos(i*1.47)*.32);flames.push(m)}
+for(let i=0;i<9;i++){const material=new T.MeshBasicMaterial({color:0xc9d2c5,transparent:true,opacity:.2,depthWrite:false});const m=new T.Mesh(icos,material);scene.add(m);smokes.push(m)}
+const fireLight=new T.PointLight(0xff9439,13,10);fireLight.position.set(0,Y+1.6,0);scene.add(fireLight)
+const lamp=new T.PointLight(0xffde9f,10,12);lamp.position.set(.5,Y+2,6.8);scene.add(lamp)
+function human(shirt,hair,hat,big,pack){
+ const root=group(),body=group(root),feet=[],hands=[]
+ const skin=0xe3aa7b,pants=pick([0x384446,0x394857,0x575941])
+ cy(0,1.13,0,big?.377:.306,.67,shirt,8,1.08);cy(0,.825,0,.296,.18,pants,8)
+ cy(0,1.48,0,.116,.22,skin);blob(0,1.7,.015,.235,.284,.221,skin)
+ if(hair)blob(0,1.826,-.021,.249,.174,.235,hair)
+ if(big)blob(0,1.58,.116,.216,.147,.117,hair||dark)
+ for(let u of [-1,1]){box(.076*u,1.716,.226,.041,.046,.026,0x33211d);blob(u*.226,1.66,0,.04,.061,.03,skin)}
+ box(0,1.665,.231,.063,.071,.053,skin)
+ if(hat){cy(0,1.93,0,.265,.196,hat,9,.78);cy(0,1.849,.026,.338,.046,hat,11)}
+ if(pack){
+  box(0,1.2,-.308,.45,.51,.22,0xb85c28);box(0,1.13,-.439,.36,.214,.08,0xf5a239)
+  for(let a of [-1,1])box(.165*a,1.28,-.23,.055,.45,.34,0x453731)
+ }
+ flush(body)
+ for(const u of [-1,1]){
+  let knee=group(body);knee.position.set(.146*u,.81,0)
+  cy(0,-.243,0,.119,.479,pants,7,1.1);cy(0,-.57,0,.116,.36,0x354237,7,1.14)
+  box(0,-.715,.055,.235,.18,.35,0x28372e);flush(knee);feet.push(knee)
+  let hand=group(body);hand.position.set((big?.39:.318)*u,1.393,0)
+  cy(0,-.102,0,.108,.29,shirt,7);cy(0,-.357,0,.083,.27,skin)
+  blob(0,-.529,.041,.095,.123,.102,skin);flush(hand);hands.push(hand)
+ }
+ root.userData={feet,hands,body};return root
+}
+function animateMan(m,phase,amount,carry=false){
+ let {feet,hands,body}=m.userData
+ body.position.y=abs(sin(phase))*.048*amount
+ for(let i=0;i<2;i++){let a=sin(phase+i*pi)*amount;feet[i].rotation.x=a*.62;hands[i].rotation.x=carry?-1.35:-a*.55-.08}
+}
+const hero=human(0x285472,0x68452e,null,false,true)
+const friends=[
+ ['Чих',-2.5,3,0xeac254,0x513224,null,true,'Вам с какой скоростью тарахтеть?'],
+ ['Андрей',2.8,1.4,0x8b3436,0x312922,0x9a292b,true,'Кто сегодня за «Спартак», тем покажу, где клюёт.'],
+ ['Ржавый',-4,-3.3,0xa26753,0x743c26,0x242b2a,false,'А у нас случайно пикника нигде не завалялось?'],
+ ['Карел',4.6,-4.6,0x8eafbe,0x916337,null,false,'Я на эту майку ещё и кэшбэк получил.'],
+ ['СТС',2.9,6.3,0x376057,0x48372b,null,false,'Да-да, я вас внимательно слушаю.']
+].map(([name,x,z,c,h,hat,big,line])=>{let m=human(c,h,hat,big,false);m.position.set(x,Y,z);m.rotation.y=Math.atan2(-x,-z);return {name,x,z,m,line}})
+const dog=group()
+blob(0,.53,0,.26,.28,.5,0x302b29);blob(0,.69,.36,.24,.27,.25,cream)
+blob(0,.86,.46,.245,.242,.235,0x352e2a);blob(0,.8,.659,.14,.113,.144,cream);blob(0,.84,.77,.081,.078,.073,iron)
+for(let k of [-1,1]){
+ cy(k*.153,1.074,.44,.104,.235,0x392c25,4,0);blob(.094*k,.9,.662,.046,.047,.03,0x261d17)
+ for(let z of [-.29,.28])cy(.136*k,.25,z,.069,.48,cream)
+}
+bar([0,.52,-.33],[0,.98,-.61],.072,0x242729);bar([0,.98,-.61],[0,.99,-.35],.081,cream)
+flush(dog);dog.position.set(-6,Y,1.1)
+const bear=group()
+blob(0,1.14,0,.71,1.14,.63,0x563623);blob(0,2.24,.04,.56,.53,.53,0x613e28);blob(0,2.11,.48,.31,.23,.25,0xa47046);blob(0,2.17,.69,.14,.1,.09,0x22201d)
+for(let s of [-1,1]){
+ blob(s*.37,2.63,0,.17,.18,.12,0x482f23);blob(s*.182,2.32,.525,.05,.05,.05,0x201c1a)
+ blob(s*.61,1.42,.15,.21,.58,.21,0x483020);blob(s*.34,.43,0,.295,.55,.31,0x513323)
+}flush(bear);bear.visible=false
+function skiff(c){
+ const obj=group()
+ box(0,.08,0,1.52,.23,3.99,c)
+ for(let i of [-1,1]){
+ box(i*.81,.32,-.13,.095,.58,3.91,c,0,0,-i*.18);box(i*.866,.6,-.13,.113,.07,3.91,light)
+ box(i*.438,.32,2.26,.092,.52,1.31,c,0,-i*.73,-i*.18)
+ box(i*.438,.6,2.26,.118,.074,1.31,light,0,-i*.73)
+ }
+ box(0,.32,-2,.164,.55,1.6,c,0,pi/2)
+ for(let j of [-1.4,0,1.32])box(0,.45,j,1.55,.13,.35,wood)
+ box(0,.55,-2.2,.38,.9,.31,iron);box(0,1,-2.2,.49,.4,.6,0x242323)
+ box(0,.98,-2.2,.51,.08,.61,red)
+ flush(obj);return obj
+}
+const launch=[-141,-40],boat=skiff(0x457a52),tow=skiff(0x5b8598)
+boat.position.set(...[launch[0],0,launch[1]]);boat.rotation.y=-pi/2
+const board=group();blob(0,.12,0,.71,.18,2.31,cream);box(0,.29,0,.85,.063,2.45,0x409ba5);box(0,.32,1.25,.85,.09,.26,0xffb432);flush(board)
+const safe=group();box(0,.6,0,1.5,1.18,.85,0x54635c);box(0,.63,-.44,1.34,.97,.07,0x374940);cy(.32,.68,-.52,.11,.09,iron,8,1,pi/2);bar([.31,.67,-.59],[.64,.67,-.59],.036,cream)
+flush(safe)
+const marker=group()
+cy(0,.23,0,.245,.45,0xffbd3b,4,0);cy(0,-.22,0,.245,.45,0xffe6a1,4,0,pi)
+flush(marker,false,unlit)
+const cord=group()
+for(let i=0;i<14;i++){const m=new T.Mesh(new T.TorusGeometry(.098,.021,5,8),new T.MeshStandardMaterial({color:0xb8b7a5}));m.scale.x=1.6;m.position.set(0,.52-.20*sin(i/14*pi),-2.03-i*.157);m.rotation.set(0,pi/2,i%2?pi/4:0);cord.add(m)}
+const waves=group()
+for(let i=0;i<160;i++){const z=1.85+rand()*9,side=rand()<.5?1:-1
+ tri([(z*.3+rand()*.65)*side,.0,-z],[(z*.3+rand()*.5)*side,.0,-z-.6],[(z*.3+.15)*side,.0,-z-.3],0xc1ebdf)}
+flush(waves,false,unlit)
+const cup=group()
+cy(0,0,0,.088,.25,0xf5ebd6,10,1.35);cy(0,.12,0,.116,.042,0x414574);flush(cup)
+const cans=[],sling=group(),rod=group()
+for(let i=0;i<3;i++){cy(0,0,0,.14,.4,[0xbb3726,0xffbf33,0x397c7f][i],10);cy(0,.21,0,.14,.025,0xdedacc,10);cy(0,0,0,.145,.12,cream);let c=flush();c.position.set(6.6+i*1.35,Y+1.6,-2.36);cans.push(c)}
+box(8,Y+1.35,-2.36,4.4,.11,.44,0x89583b)
+for(let x of [6.13,9.87])box(x,Y+.68,-2.36,.1,1.36,.12,0x765533)
+flush()
+bar([0,0,0],[0,.32,0],.048,wood);for(let s of [-1,1]){bar([0,.27,0],[s*.18,.55,0],.04,wood);bar([s*.18,.55,0],[0,.47,.29],.013,iron)}flush(sling)
+bar([.31,1.25,.04],[.7,2.4,2.7],.027,0x64472c)
+bar([.7,2.4,2.7],[.82,-.4,5.25],.006,0xfff8dd)
+cy(.82,-.38,5.25,.08,.28,red)
+flush(rod)
+const catchFish=group()
+blob(0,0,0,.18,.16,.53,0x97ac87);cy(0,0,-.55,.18,.31,0xc17b35,5,.05,pi/2)
+for(let q of [-1,1])blob(q*.113,.045,.32,.034,.034,.034,0x141d18)
+flush(catchFish)
+for(let i=0;i<120;i++){
+ const a=rand()*50-25
+ blob(61+a,height(61+a,-166+a*.15)+.04,-166+a*.15+(rand()-.5)*1.46,.3+rand()*.3,.13,.31,pick([0x77705f,0x524737,0x8c8167]))
+}
+flush(scene,false)
+function berryGame(){
+ let total=0
+ panel('Боровина · Жара и комары','Черника для всех','<p>Собери восемь спелых ягод. Зелёные пусть дозревают.</p><div id="berries"></div><small id="picked">В стакане 0 из 8</small>',[['Отложить стакан',resume]])
+ const set=new Set();while(set.size<10)set.add(Math.floor(Math.random()*20))
+ for(let i=0;i<20;i++){
+  let b=document.createElement('button');const ripe=set.has(i)
+  b.setAttribute('aria-label',ripe?'Черника':'Незрелая ягода');b.className=ripe?'bluefruit':'unripe';b.onclick=()=>{
+   if(!ripe){tone(140);$('#picked').textContent='Эта ещё зелёная. В стакане '+total+' из 8';return}
+   b.disabled=true;b.style.opacity=.15;tone(510+40*total,.13);total++;$('#picked').textContent='В стакане '+total+' из 8'
+   if(total===8)next('Стакан почти полный. Только Дима опять отмахивается от комаров.')
+  };$('#berries').append(b)
+ }
+}
+function supGame(){
+ toastEnd=0;match={balance:true,lean:.05,vel:0,stay:0,side:0,held:0}
+ setMode('minigame');$('#barname').textContent='Баланс · наклоняйся против крена';$('#speech').hidden=true
+}
+function balanceTick(){
+ const m=match
+ const force=aKey('KeyD','ArrowRight')-aKey('KeyA','ArrowLeft')+(m.held>0?m.side:0)
+ m.held-=dt
+ m.vel+=(sin(m.stay*2.67)*1.36+.7*sin(m.stay*4.2)+m.lean*.82+force*4.6-m.vel*2.4)*dt
+ m.lean=cl(m.lean+m.vel*dt,-1,1)
+ if(abs(m.lean)>.87){m.lean=.05;m.vel=0;m.stay=0;tone(175,.31,.16,44);$('#barname').textContent='Плеск! Выравнивай доску'}
+ else {m.stay+=dt;$('#barname').textContent=abs(m.lean)>.38?(m.lean>0?'Все левее!':'Все правее!'):'Баланс · держись в зелёной зоне'}
+ $('.zone').style.left='26%';$('.zone').style.width='48%';$('.hand').style.left=50+48*m.lean+'%'
+ $('#score').textContent='Продержаться ещё '+Math.ceil(9-m.stay)+' с · '+(touch?'Кнопки внизу':'← и →')
+ $('#tips').hidden=true
+ if(m.stay>=9){match=null;story('Все шестеро!',prefs.absurd?'Удержались! Теперь, по правилам судоходства, сап считается паромом. Назначили капитана. Капитан потерял панаму.':'Удержались! Ровно до тех пор, пока кто-то не предложил поменяться местами.')}
+}
+for(let [s,b] of [[-1,'left'],[1,'right']]){
+ const el=$('#'+b);el.onpointerdown=e=>{if(match?.balance){el.setPointerCapture(e.pointerId);match.held=8;match.side=s}}
+ el.onlostpointercapture=()=>{if(match?.balance)match.held=.14}
+}
+
+const lodge=[-7,4.35],fire=[-.9,1.67],pier=[-131,-41],bay=[-355.7,-769.8],beach=[-1352,-790],beachWater=[-1345,-795],car=[3,-5.7],stove=[-.2,5.5]
+const gpsTrail=trail.slice(1,-1),boatway=[[-176,-62],[-264,-143],[-327,-360],[-355,-570]]
+const titles=['Двести кило до берега','Брякнуло!','Один сап на всех','Кто здесь пилит дрова?','Миланская коллекция','Живой буксир','Последний «Пикник»']
+const days=[
+ [['Станчек привёз сейф','Всем вместе спустить его к лодкам. Подойди к сейфу.',[-2.8,-3.6],'Поднять сейф'],['Держим ровно','Идите по тропе вместе с Чихом.',[-65,-28],'Поменять хват'],['Поворот к воде','Пронести сейф мимо поворота. Береги сапоги!',pier,'Установить на берегу']],
+ [['Завтрак у тента','Заодно взять спиннинги.',stove,'Собрать снасти'],['К лодкам','Тайга знает дорогу.',pier,'Выйти на озеро'],['Якорь вместо эхолота','Проверь дно на подходе к месту ловли.',[-312,-662],'Опустить якорь'],['Ещё немного к северу','Попробуй на месте первого улова.',bay,'Проверить дно'],['На камнях','Подсекай, когда поплавок дёрнется.',bay,'Забросить'],['Уха сама не сварится','Вернуться к узкому проходу у лагеря.',launch,'Выйти из лодки']],
+ [['Все на озеро','Один сап, желающих шестеро.',pier,'Отчалить'],['Западный пляж','Пройти через залив и повернуть на запад.',beachWater,'Достать сап'],['Места хватит!','Собрать всю компанию на одной доске.',beachWater,'Удержать равновесие'],['Обратно к лагерю','На этот раз в лодке.',launch,'Причалить']],
+ [['Сладкое кончилось','Найди Ржавого у машин.',[-4,-3.3],'Пойти за черникой'],['Жара и комары','За ягодами по боровине.',[77,-83],'Набрать черники'],['Ещё один стакан','Лес становится гуще. Чих просится домой.',[143,-203],'Собрать ягоды'],['Кто-то пилит дрова?','До ближайшей деревни километров двадцать.',[168,-277],'Прислушаться'],['Все вместе','Не отстаём. Вывести ребят к ручью.',[61,-166],'Помочь Чиху'],['Знакомая тропа','Выйти к повороту на лодки.',[-89,-53],'Свистнуть ребятам']],
+ [['Турнир с рогаткой','Найти жестяные банки у бочки.',[6,-1.7],'Прицелиться'],['Грибное место','Проверь, что растёт у туалета.',[-2,-12.7],'Собрать лисички'],['Чистая вода кончилась','Набрать воды у лодок. На кухне её вскипятим.',pier,'Набрать воды'],['Дымовая завеса','Сварить суп, пока все меняются местами.',stove,'Готовить суп']],
+ [['Снова на воду','У ребят барахлит мотор.',pier,'Завести Чих Пыха'],['Второй мотор встал','Подойти к голубой лодке.',[-310,-481],'Взяться за цепь'],['Неквалифицированная работа','Везём вторую лодку на буксире.',[-274,-204],'Перехватить цепь'],['Медленно к берегу','Довести обе лодки до стоянки.',launch,'Выгрузиться']],
+ [['Кто здесь хозяйничал?','Ржавый зовёт посмотреть на стол.',stove,'Осмотреть припасы'],['Магия сладкого','Осталось проверить пикап.',car,'Поискать «Пикник»'],['Последний вечер','Поделить один батончик на всю компанию.',fire,'Разделить поровну']]
+]
+let progress={day:0,stage:0,x:-10,z:-1,yaw:1.91,aboard:false,evening:false},prefs={sound:true,tease:true,absurd:true,rough:false,drink:true}
+let state={...progress},mode='title',back='play',t=0,dt=0,stepT=0,camTilt=.26,cameraYaw=1.38,walking=0,joy=[0,0],keys={},drag=null,auto=false,route=[],toastEnd=0,match=null,wet=false,ctx,anchorAudio,ambient=0
+let storage=true
+function read(k,def){try{return JSON.parse(localStorage.getItem('shal6'+k))??def}catch{return def}}
+function write(k,v){try{localStorage.setItem('shal6'+k,JSON.stringify(v))}catch{storage=false}}
+prefs={...prefs,...read('options',{})}
+const at=(d,n)=>state.day===d&&state.stage===n
+const stage=()=>days[state.day][state.stage]|| (state.stage===days[state.day].length?['Вечер у костра','Собраться за столом под тентом.',stove,'Ужинать']:['Корпус Б','Иваныч и Чих ещё не всё обсудили.',lodge,'Лечь на нары'])
+const target=()=>stage()[2]
+const D=([x,z])=>hypot(state.x-x,state.z-z)
+const radius=()=>state.aboard?18:state.day===3&&state.stage>0&&state.stage<=5?5:state.day===0&&state.stage===1?4:2.55
+function tone(f,len=.13,vol=.09,end=f,wait=0,type='sine'){
+ if(!prefs.sound)return
+ try{
+ ctx??=new (window.AudioContext||window.webkitAudioContext)()
+ if(ctx.state==='suspended')ctx.resume()
+ const a=ctx.createOscillator(),g=ctx.createGain(),start=ctx.currentTime+wait
+ a.type=type;a.frequency.setValueAtTime(f,start);a.frequency.exponentialRampToValueAtTime(end,start+len)
+ g.gain.setValueAtTime(.0001,start);g.gain.linearRampToValueAtTime(vol,start+.012);g.gain.exponentialRampToValueAtTime(.0001,start+len)
+ a.connect(g);g.connect(ctx.destination);a.start(start);a.stop(start+len)
+ }catch{}
+}
+function chime(){tone(550,.22);tone(825,.33,.06,825,.1)}
+function notify(line,seconds=4){$('#speech').textContent=line;toastEnd=t+seconds}
+function stopAuto(){auto=false;route=[]}
+function setMode(m){
+ mode=m;$('#lean').hidden=!(m==='minigame'&&match?.balance);$('#ui').hidden=!['play','minigame'].includes(m);$('#veil').hidden=!$('#ui').hidden;$('#veil').className=m==='title'?'title':''
+ $('#meters').hidden=m!=='minigame';$('#touch').hidden=!touch||!!match?.balance;$('#stick').hidden=m==='minigame';$('#ui').classList.toggle('mini',m==='minigame');$('#legend').hidden=touch
+ keys={};drag=null;resetStick();if(m!=='play')stopAuto()
+}
+function panel(eyebrow,title,content,options,m='story'){
+ setMode(m)
+ $('#panel').innerHTML='<div class="eyebrow">'+eyebrow+'</div><h2>'+title+'</h2>'+content+'<div class="actions"></div>'
+ for(let [label,fn] of options){let b=document.createElement('button');b.textContent=label;b.className=$('.actions').childElementCount?'secondary':'';b.onclick=()=>{tone(350,.1,.036,510);fn()};$('.actions').append(b)}
+ $('#panel').scrollTop=0
+}
+function title(){
+ let saved=read('save',null),opts=[]
+ if(saved&&saved.day<7)opts.push(['Продолжить · '+(saved.day+1)+' день',()=>start(saved)])
+ opts.push([saved&&saved.day<7?'Новая поездка':'В лагерь',()=>{if(saved&&saved.day<7)panel('Сначала','Новая поездка?','<p>Текущее сохранение заменится после старта.</p>',[['Начать',intro],['Назад',title]]);else intro()}],['Настройки',()=>settings(title)])
+ panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
+ $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
+ $('#panel').insertAdjacentHTML('beforeend','<small>Одиночная поездка · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+}
+function intro(){panel('День первый · Заезд','Добро пожаловать в корпус Б','<p>Ты — Иваныч. На неделю вы с Чихом заняли хижину у тента. В корпусе А поместились Андрей, Вадим, Антон и Никита.</p><p>Станчек приехал не с пустыми руками. А вот уехать с пустыми руками он очень хочет.</p><small>'+help()+'</small>',[['Начать неделю',()=>start({...progress})],['Назад',title]])}
+function help(){return touch?'Слева движение, справа проводи пальцем для обзора. Нажми ладонь для действия. «Идти» ведёт к цели.':'WASD или стрелки — движение, Shift — бег. Для обзора веди мышью с зажатой кнопкой. E — действие, F — идти к цели, M — карта, Esc — пауза.'}
+function settings(ret){
+ back=ret===title?'title':'pause'
+ const labels=[['sound','Звуки'],['tease','Дружеские подколы'],['absurd','Абсурд'],['rough','Крепкие выражения'],['drink','Упоминания алкоголя']]
+ panel('Тон поездки','Настройки',labels.map(([k,name])=>'<label>'+name+'<input id="opt'+k+'" type="checkbox" '+(prefs[k]?'checked':'')+'></label>').join('')+'<small>Истории собраны из ваших поездок. В игровых диалогах есть вымышленные фразы.</small>',[['Готово',ret]],'settings')
+ labels.forEach(([k])=>$('#opt'+k).onchange=e=>{prefs[k]=e.target.checked;write('options',prefs);if(!prefs.sound)anchorAudio?.pause()})
+}
+function pause(){
+ panel('День '+(state.day+1)+' из 7',titles[state.day],'<p>'+help()+'</p><small>'+(storage?'Игра сохраняется после каждого задания в этом браузере.':'Хранилище браузера недоступно. Прогресс живёт до закрытия страницы.')+'</small>',[['Продолжить',resume],['Настройки',()=>settings(pause)],['К цели',()=>{resume();navigate()}],['В начало дня',()=>start({...progress,day:state.day})],['Главное меню',title]],'pause')
+}
+function resume(){setMode('play');updateHud()}
+function start(save){match=null;walking=0;state={...save};camTilt=.26;cameraYaw=state.yaw;chime();checkpoint();resume();notify('Ориентир — золотой ромб. '+(touch?'Кнопка «Идти» ведёт к нему.':'Нажми F, чтобы добраться до него.'),5)}
+function checkpoint(){write('save',state);stopAuto()}
+function changePosition(p,yaw=state.yaw){state.x=p[0];state.z=p[1];state.yaw=yaw;cameraYaw=yaw}
+function next(line){
+ const d=state.day,n=state.stage
+ if((d===1&&n===1)||((d===2||d===5)&&n===0)){
+  state.aboard=true;changePosition(launch,-pi/2)
+ }
+ if(state.aboard&&n===days[d].length-1){state.aboard=false;changePosition(pier,pi/2)}
+ if(d===3&&n===3){state.yaw=-.73;cameraYaw=-.73}
+ if(d===0&&n===2)changePosition(pier,pi/2)
+ if(d===2&&n===1)changePosition([beachWater[0]+3,beachWater[1]+6],pi/2);if(d===2&&n===2)changePosition(beachWater,pi/2)
+ state.stage++
+ if(state.stage===days[d].length)state.evening=true
+ chime();checkpoint();resume();if(line)notify(line,5)
+}
+function story(title,body,line){panel('День '+(state.day+1)+' · '+titles[state.day],title,'<p>'+body+'</p>',[['Дальше',()=>next(line)]])}
+function finish(){
+ write('save',{day:7})
+ panel('Семь дней на Шалозере','Всем досталось','<p>Сейф на берегу. Медведь ушёл. Обе лодки на месте. Последний «Пикник» поделили на шестерых.</p><p>За дверью корпуса Б снова светает. Через год — сюда же?</p>',[['Ещё одна неделя',intro],['В меню',title]],'finish')
+}
+const chats=['А если мотор Большой Чих Пых, то я теперь запасной?','Завтра надо попросить якорь брякать поближе к берегу.','На шестерых сап маловат. Зато на дне места сколько угодно.','Дим, ты стакан-то где оставил?','Дым всегда выбирает того, кто только что пересел.','Иваныч, как руки? Цепь во сне не держишь?','А вдруг в машине ещё один?']
+function sleep(){
+ const last=state.day===6
+ panel('01:45 → 04:00 · Корпус Б','Все давно спят','<p>'+(prefs.tease?chats[state.day]:'Лежим с Чихом на нарах, вспоминаем день. Незаметно проговорили до четырёх утра.')+'</p><small>'+(last?'Завтра домой.':'Завтра — «'+titles[state.day+1]+'».')+'</small>',[[last?'Закончить поездку':'До утра',()=>last?finish():start({...progress,day:state.day+1,x:-7,z:4.15,yaw:2.05})]])
+}
+function anchor(isRock){
+ if(prefs.sound){anchorAudio?.pause();anchorAudio=new Audio(sounds[isRock?0:1]);anchorAudio.play().catch(()=>{})}
+ const msg=isRock?'Звонкий металлический бряк.':'Глухой шлепок и тишина.'
+ panel('Якорь за бортом','Здесь ловим?', '<p id="subtitle">'+(prefs.sound?'Прислушайся. Камни звенят, а ил глушит удар.':msg)+'</p>',
+ [['Остаёмся',()=>isRock?next('Брякнуло! Вот здесь и ловим.'):notifyRetry()],['Ищем дальше',()=>!isRock?next('Ил. Тут нам ничего не светит.'):notifyRetry()],['Повторить',()=>anchor(isRock)],['Подпись',()=>$('#subtitle').textContent=msg]])
+ function notifyRetry(){ $('#subtitle').textContent=msg+' Подумай ещё раз.'}
+}
+function minigame(name,n,end,speed=2){
+ match={name,n,goal:n,end,speed,phase:0,value:0,center:.5,span:.16,wait:.23}
+ setMode('minigame');$('#barname').textContent=name;$('#speech').hidden=true
+}
+function barTick(){
+ const m=match;m.phase+=dt*m.speed;m.wait-=dt;m.value=.5-.482*cos(m.phase)
+ $('.zone').style.left=((m.center-m.span)*100)+'%';$('.zone').style.width=m.span*200+'%';$('.hand').style.left=(m.value*100)+'%'
+ $('#score').textContent=m.n+' ост. · '+(touch?'Нажми ладонь':'E или пробел')+' в зелёной зоне'
+ $('#tips').hidden=false;$('#use').textContent='Сейчас!'
+}
+function hit(){
+ const m=match;if(m.wait>0)return
+ if(abs(m.value-m.center)<=m.span){
+  chime();m.n--;m.center=.28+rand()*.44;m.phase+=.51;m.wait=.32
+  if(!m.n){match=null;m.end();return}
+ }else{tone(130,.23,.115,63);m.wait=.23;$('#barname').textContent='Чуть мимо! Ещё раз.'}
+ if(m.n)$('#barname').textContent=(abs(m.value-m.center)>m.span&&m.wait===.23?'Ещё раз · ':'')+m.name
+}
+function picnic(taken=0){
+ panel('У пикапа · Чай уже остыл','Где-то здесь…','<p>'+(taken?'В бардачке один чек. «Вологоша», две штуки.':'Ржавый спрашивает, не завалялось ли случайно ещё одного «Пикника».')+'</p>',[
+ ['В бардачке',()=>picnic(1)],['Под сиденьем',()=>story('Ооо, у нас ещё «Пикник» остался!','Один батончик. В лагере шестеро. Все уже слышали шуршание обёртки.')],['В багажнике',()=>picnic(2)]])
+ if(taken===2)$('#panel p').textContent='Сапоги из последней миланской коллекции. Один почему-то до сих пор хлюпает.'
+}
+function interact(){
+ if(mode==='minigame'){if(match.balance){match.side=match.lean>0?-1:1;match.held=.22}else hit();return}
+ if(mode!=='play')return
+ if(D(target())>radius()){
+  let f=friends.find(a=>hypot(state.x-a.m.position.x,state.z-a.m.position.z)<2.9)
+  if(f&&!state.aboard&&!at(0,1)&&!at(0,2)){notify(f.name+' · '+(prefs.tease?f.line:'Вечером увидимся у костра.'));return}
+  if(hypot(state.x-dog.position.x,state.z-dog.position.z)<2.4){notify('Тайга виляет хвостом.');tone(190,.16,.12,80);return}
+  navigate();return
+ }
+ stopAuto()
+ let {day:d,stage:n}=state
+ if(n>days[d].length){sleep();return}
+ if(n===days[d].length){
+  const meal=['Уха на огне. За столом решают, кто завтра первым заведёт Чих Пыха.','Рыбу жарим на Диминой сковороде.','У костра рассматриваем двух раков. Один совсем крошечный. Отпускаем обоих.','Машину уже переставили к хижинам. В туалет теперь ходим с сопровождением.','Под тент потянуло дымом. Поменялись местами. Дым тоже.','Наконец-то можно разжать пальцы. Тайга сушит лапы.','Ржавый вспоминает все истории из Huawei, в котором он ни дня не работал.'][d]
+  const joke=prefs.absurd?[' Станчек спросил, куда завтра поставить второй.',' Якорь единогласно выбрали главным специалистом по рыбе.',' На берегу требуют показать права на управление шестиместным сапом.',' Стакан объявлен без вести пропавшим.',' Лисички прислали геометку. Просят не публиковать.',' Цепь попросила отпуск.',' Вороны оставили отзыв. «Мало сладкого».'][d]:''
+  story('Ужин у костра',meal+joke+(prefs.drink?' На столе «Рижское» и «Честная».':' На столе чай и «Вологоша».'));return
+ }
+ switch(d+'-'+n){
+ case '0-0':story('Всего-то двести кило','Станчек с приятелями привёз сейф для моторов. Вы с Чихом берётесь за один край, остальные подхватывают с другого.','Пошли! На повороте надо сменить хват.');break
+ case '0-1':minigame('Перехвати свой край',2,()=>next('Ещё чуть-чуть. Правее по ходу!'),1.8);break
+ case '0-2':story('Миланский сапог','У самого берега Чих уходит ногой в воду по самый верх сапога. Сейф установлен.'+(prefs.rough?' «Хрен с ним, с сапогом. Сейф-то сухой?»':prefs.absurd?' Коллекция теперь называется «Осень — озеро».':''));break
+ case '1-0':story('Молоко — только вологодское','Позавтракали без спешки. Берём удочки, якорь и кое-что к чаю.');break
+ case '1-2':anchor(false);break
+ case '1-3':anchor(true);break
+ case '1-4':minigame('Подсекай и выбирай леску',3,()=>story('Есть первая!','Пока ты выбирал место, Андрей уже поймал ещё две. К вечеру будет что жарить.'),2.6);break
+ case '2-2':supGame();break
+ case '3-0':story('На сладкое — черника','Ржавый предлагает пройтись за ягодами. Вадим взял свисток. Чих идти совсем не хочет. Жарко, а комары, кажется, выбрали именно его.');break
+ case '3-1':berryGame();break
+ case '3-2':next('Ягод почти нет. А вон там будто кто-то пилит дрова…');break
+ case '3-3':panel('Ржавый кричит','Медведь!','<p>Так вот что за звук. За боровиной тяжело дышит медведь. Вы с Никитой тянетесь за фальшфейерами. Чих стоит спиной. Вадим ниже остальных и пытается побежать.</p>',[['Окликнуть Вадима',()=>story('Вчетвером','Вадим подошёл к вам. Медведя уже не видно. Вместе отходим с криками к пересохшему ручью.')]]);break
+ case '3-4':minigame('Стакан летит прочь! Вытащи Чиха',3,()=>story('По пояс','Трое перескочили ручей. Чих провалился почти по пояс и отбросил стакан, чтобы освободить руки. Вместе вытягиваем Диму.','Теперь к знакомой тропе.'),2.3);break
+ case '3-5':tone(1400,.5,.055,1800);next('Тропа от лодок. До лагеря рукой подать.');break
+ case '4-0':minigame('Рогатка · сбей три банки',3,()=>next('Три из трёх банок на земле. Теперь за грибами.'),2.65);break
+ case '4-1':next('Пока все ходили по лесу, ты нашёл лисички в двух шагах от туалета.');break
+ case '4-2':next('Несём воду на кухню.');break
+ case '4-3':story('Лисички на ужин','Вскипятили воду, поставили суп. Чих взялся за сковородку.');break
+ case '5-1':minigame('Ухватись за цепь',2,()=>next('Тяни плавно. Чих открыл мобильную студию.'),1.9);break
+ case '5-2':minigame('Держи цепь',3,()=>story('Чих-Пых в эфире','«Неквалифицированную грязную работу, выполняют вот эти ребята...»'),2.4);break
+ case '6-0':story('Пока все были на воде','Вороны дождались ухода компании. У стола разгром. Вся надежда на багаж Иваныча.');break
+ case '6-1':picnic();break
+ case '6-2':minigame('Пять разломов · шесть долек',5,()=>next('Шесть кусочков. Теперь за стол!'),1.95);break
+ default:next()
+ }
+}
+function navigate(){
+ if(auto||D(target())<=radius()*.8){stopAuto();return}
+ let {day:d,stage:n}=state
+ let route0=[]
+ if(state.aboard){
+  if(at(2,1))route0=[...boatway,[-430,-793],[-1260,-800]]
+  if(at(2,3))route0=[[-1260,-800],[-430,-793],...boatway.slice().reverse()]
+  if(at(1,2)||at(5,1))route0=boatway.slice(0,at(5,1)?3:4)
+  if(at(1,5))route0=boatway.slice().reverse()
+  if(at(5,3))route0=boatway.slice(0,2).reverse()
+ }else{
+  if(target()===pier)route0=(at(0,2)?gpsTrail.slice(5):[[-6,-1],...gpsTrail])
+  else if(at(0,1))route0=gpsTrail.slice(0,4)
+  else if(at(3,1))route0=berry.slice(1,4)
+  else if(at(3,2))route0=berry.slice(4,5)
+  else if(at(3,4))route0=[[134,-235],[90,-193]]
+  else if(at(3,5))route0=[[23,-108],[-30,-63]]
+  else if(state.x<-26)route0=[...gpsTrail.slice().reverse(),[-6,-1],[-3,1.8],[-1.3,3.8]]
+  else if(target()===stove)route0=[[-3,2.1],[-1.8,4]]
+  else if(target()===fire)route0=[[-2,-2],[-2,1.5]]
+ }
+ let plan=[...route0,target()]
+ let start=0,dist=Infinity
+ for(let i=0;i<plan.length;i++){
+  const p=plan[i],dis=D(p)
+  if(dis<dist){dist=dis;start=i}
+ }
+ route=plan.slice(start)
+ if(state.aboard&&D(launch)<80&&target()!==launch)route=plan
+ if(state.aboard&&target()===launch&&state.z<-115&&route.length===1)route=[[-260,-130],[-176,-62],launch]
+ auto=true
+}
+function mapView(){
+ const path=(arr)=>arr.map(a=>a.join(',')).join(' ')
+ let p=target(),x=state.x,z=state.z
+ const close=!state.aboard&&hypot(...p)<200&&hypot(x,z)<200
+ const view=close?'-175 -100 231 148':'-1490 -1010 1880 1200',r=close?3.2:22,fs=close?7:53
+ let map='<svg viewBox="'+view+'" style="background:#638561" font-family="Arial" fill="#fffdf3"><polygon fill="#256879" points="'+path([...E,...W.slice().reverse()].map(([z,x])=>[x,z]))+'"/><polyline fill="none" points="'+path(trail)+'" stroke="#f4d0a4" stroke-width="'+(close?2:10)+'"/>'
+ for(let [a,b,name] of (close?[[-155,-64,'Лодки'],[-17,-25,'Лагерь'],[-45,21,'Корпус Б']]:[[-1440,-862,'Пляж'],[-607,-842,'Камни'],[-13,-325,'Лес'],[-128,97,'Лагерь']]))map+='<text x="'+a+'" y="'+b+'" font-size="'+fs+'">'+name+'</text>'
+ map+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+r*1.6+'" stroke="#543" fill="#ffc354"/><circle cx="'+x+'" cy="'+z+'" r="'+r+'" fill="#fff" stroke="#154233"/></svg>'
+ panel('Карта · Север сверху',stage()[0],map+'<small>Белая точка — ты, золотая — цель. По прямой ещё '+Math.round(D(p))+' м. Путь от лагеря к озеру частично восстановлен по памяти.</small>',[['Продолжить',resume],['Вести к цели',()=>{resume();navigate()}]],'map')
+}
+const aKey=(...k)=>k.some(code=>keys[code])?1:0
+function resetStick(){joy=[0,0];$('#nub').style.transform='none'}
+function stick(e){let r=$('#stick').getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,sz=r.width*.32,l=max(sz,hypot(x,y));joy=[x/l,-y/l];$('#nub').style.transform='translate('+x/l*sz+'px,'+y/l*sz+'px)';stopAuto()}
+$('#stick').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);stick(e)}
+$('#stick').onpointermove=e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))stick(e)}
+$('#stick').onlostpointercapture=resetStick
+canvas.onpointerdown=e=>{if(mode==='play'){canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}}
+canvas.onpointermove=e=>{if(!drag)return;cameraYaw-=(e.clientX-drag[0])*.006;camTilt=cl(camTilt+(e.clientY-drag[1])*.004,-.06,1.04);drag=[e.clientX,e.clientY]}
+canvas.onlostpointercapture=()=>drag=null
+$('#tap').onclick=$('#use').onclick=interact
+$('#auto').onclick=()=>{if(mode==='play')navigate()}
+$('#mapbtn').onclick=()=>{if(mode==='play')mapView()}
+$('#pause').onclick=()=>{if(mode==='play')pause();else if(mode==='minigame'){match=null;resume()}}
+onkeydown=e=>{
+ if(e.repeat)return
+ if(e.code==='Escape'){
+  if(mode==='play')pause()
+  else if(['pause','map','minigame'].includes(mode)){match=null;resume()}
+  else if(mode==='settings')$('#panel button').click()
+  return
+ }
+ if(mode==='map'&&e.code==='KeyM'){resume();return}
+ if(!['play','minigame'].includes(mode))return
+ keys[e.code]=1
+ if(['KeyE','Space','Enter'].includes(e.code)){e.preventDefault();interact()}
+ if(mode!=='play')return
+ if(e.code==='KeyM')mapView()
+ if(e.code==='KeyF')navigate()
+ if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code))stopAuto()
+}
+onkeyup=e=>delete keys[e.code]
+onblur=()=>{keys={};resetStick();if(mode==='play')pause()}
+function updateHud(){
+ const [name,desc,p,action]=stage(),len=D(p)
+ $('#day').textContent='День '+(state.day+1)+' / 7 · '+(state.evening?'Вечер':state.stage===0?'Утро':'День')
+ $('#mission').textContent=name;$('#hint').textContent=desc
+ $('#dist').textContent=Math.round(len)+' м'
+ $('#aim').hidden=len<radius()||mode==='minigame'
+ $('#arrow').style.transform='rotate('+(cameraYaw-Math.atan2(p[0]-state.x,p[1]-state.z))+'rad)'
+ $('#speech').hidden=toastEnd<t||mode==='minigame'||at(2,2)
+ $('#legend').textContent=mode==='minigame'?'Esc · отменить попытку':'WASD · ходить    /    мышь · обзор    /    E · действие    /    F · маршрут    /    M · карта'
+ $('#mapbtn').hidden=mode==='minigame';$('#auto').hidden=mode==='minigame'||len<=radius()*.8
+ $('#auto').textContent=auto?'Стоп':state.aboard?'Плыть':'Идти'
+ $('#pause').textContent=mode==='minigame'?'×':'II'
+ if(mode!=='play')return
+ const talk=!auto&&!state.aboard&&!at(0,1)&&!at(0,2)&&friends.find(a=>hypot(state.x-a.m.position.x,state.z-a.m.position.z)<2.9)
+ $('#tips').hidden=len>radius()&&!talk
+ $('#use').textContent=(touch?'':'E · ')+(len<=radius()?action:talk?'Слово · '+talk.name:'')
+}
+function collide(x,z){
+ if(state.aboard)return land(x,z)>-.85||x< -1500||z< -993||z>45
+ if(land(x,z)<.62||x>245||z>67||z< -328)return true
+ return obstacles.some(o=>abs(o.x-x)<o.w+.24&&abs(o.z-z)<o.d+.24)
+}
+function smoothAng(a,b,k){return a+Math.atan2(sin(b-a),cos(b-a))*k}
+let lastP=null,ta=0,speed=0
+function move(){
+ if(at(2,2)){walking=0;stopAuto();return}
+ let x=state.x,z=state.z,sa=sin(cameraYaw),ca=cos(cameraYaw),forward=aKey('KeyW','ArrowUp')-aKey('KeyS','ArrowDown')+joy[1],side=aKey('KeyD','ArrowRight')-aKey('KeyA','ArrowLeft')+joy[0]
+ let dx=sa*forward-ca*side,dz=ca*forward+sa*side
+ if(auto){
+  if(D(target())<=radius()*.8){stopAuto();tone(525);return}
+  while(route.length>1&&D(route[0])<(state.aboard?6:1.15))route.shift()
+  dx=route[0][0]-x;dz=route[0][1]-z
+  const head=Math.atan2(dx,dz)
+  cameraYaw=smoothAng(cameraYaw,head,cl(dt*3.4,0,1));camTilt=lerp(camTilt,.32,dt*4)
+ }
+ const power=min(1,hypot(dx,dz))
+ walking=lerp(walking,power,min(1,dt*13));stepT+=dt*walking*10
+ speed=(state.aboard?auto?39:28:state.day===0&&[1,2].includes(state.stage)?4.5:auto?9:aKey('ShiftLeft','ShiftRight')||touch?7.4:4.7)
+ if(power>.02){
+  const angle=Math.atan2(dx,dz)
+  state.yaw=smoothAng(state.yaw,angle,min(1,dt*(state.aboard?3.6:12)))
+  const dd=min(dt*speed*power,auto?D(route[0]):50)
+  const nx=x+sin(angle)*dd,nz=z+cos(angle)*dd
+  if(auto||!collide(nx,z))state.x=nx
+  if(auto||!collide(state.x,nz))state.z=nz
+  if(auto&&state.aboard&&land(state.x,state.z)>0){state.x=cl(state.x,edge(state.z,W)+1.4,edge(state.z)-1.4)}
+  if(!auto&&state.x===x&&state.z===z&&t>toastEnd)notify('Здесь не пройти. Можно включить маршрут.',2)
+ }
+}
+function lightWorld(){
+ let k=state.evening?1:0
+ if(state.aboard&&target()===launch)k=.52
+ if(k!==ta){
+  ta=k
+  scene.fog.color.set(0xbddedb).lerp(new C(0x706882),k)
+  sun.color.set(0xffedc2).lerp(new C(0xff9c5d),k);sun.intensity=2.35-1.95*k
+  hemi.color.set(0xfffaff).lerp(new C(0x879bd8),k);hemi.intensity=1.6-.82*k
+  sky.material.uniforms.top.value.set(0x4297cb).lerp(new C(0x172852),k)
+  sky.material.uniforms.base.value.set(0xffe8c1).lerp(new C(0xe1825b),k)
+  sky.material.uniforms.sunset.value=k
+  waterMat.uniforms.tint.value.set(0x478d9a).lerp(new C(0x514b64),k)
+ }
+}
+function stepScene(){
+ const {x,z,day,stage:n,aboard}=state
+ const intro=mode==='title'||mode==='settings'&&back==='title'
+ const y=aboard?0:height(x,z),carrying=day===0&&n>=1&&n<=2,hunt=day===3&&n>0&&n<6
+ lightWorld()
+ hero.position.set(x,y,z);hero.rotation.y=state.yaw;hero.visible=!intro
+ animateMan(hero,stepT,aboard?0:walking,carrying)
+ if(aboard){boat.position.set(x,.04+sin(t*2.7)*.07,z);boat.rotation.set(.022*sin(t*2),state.yaw,.03*cos(2*t),'YXZ');hero.position.y=.48+boat.position.y;hero.position.z-=cos(state.yaw)*.57;hero.position.x-=sin(state.yaw)*.57}
+ else{boat.position.set(launch[0],.065*sin(t*2.4),launch[1]);boat.rotation.set(0,-pi/2,.016*sin(t*2))}
+ const towing=day===5&&n>=2&&n<=3
+ tow.visible=!at(2,2)
+ if(towing){tow.position.set(x-6.5*sin(state.yaw),.11*sin(t*1.9),z-6.5*cos(state.yaw));tow.rotation.y=state.yaw}
+ else if(aboard&&day!==5){
+   const tx=x+6*cos(state.yaw),tz=z-6*sin(state.yaw)
+   tow.position.set(cl(tx,edge(tz,W)+3,edge(tz)-3),sin(t*2.6)*.075,tz);tow.rotation.y=state.yaw
+ }else{tow.position.set(at(5,1)?-310:-141,0,at(5,1)?-481:-34);tow.rotation.y=-1.52}
+ board.visible=day===2&&aboard
+ board.position.set(beachWater[0]-3,sin(t*3)*.07,beachWater[1]);board.rotation.x=match?.balance?-match.lean*.34:0
+ board.rotation.z=.035*sin(t*3)
+ if(at(2,2)){
+  hero.position.set(board.position.x+.29,.31+board.position.y,board.position.z+1.61)
+  hero.rotation.y=pi/2;hero.rotation.x=board.rotation.x*.78
+  hero.position.y-=board.rotation.x*1.61
+ }else hero.rotation.x=0
+ cord.visible=towing;cord.position.set(x,0,z);cord.rotation.y=state.yaw
+ waves.visible=aboard&&walking>.1&&!at(2,2);waves.position.set(x,.04+.01*cos(t*4),z);waves.rotation.y=state.yaw;waves.scale.z=1+.1*sin(t*6)
+ rod.visible=aboard&&day===1&&!at(1,5)
+ rod.position.copy(hero.position);rod.rotation.y=state.yaw
+ rod.rotation.x=at(1,4)&&match?sin(match.phase)*.055:0
+ catchFish.visible=at(1,4)&&!!match
+ if(catchFish.visible){catchFish.position.set(x+sin(state.yaw)*3.3+.85,.25+abs(sin(t*4))*.47,z+cos(state.yaw)*3.3);catchFish.rotation.set(t*4,state.yaw,0)}
+ const shots=at(4,0)&&!!match
+ sling.visible=shots
+ cans.forEach((can,i)=>{can.visible=day<4||at(4,0)&&(!shots||i>=3-match.n)})
+ if(shots){sling.position.set(6.6+1.35*(3-match.n)+(match.value-match.center)*2,Y+.91,.67);hero.visible=false}
+ cup.visible=at(3,4)&&!!match&&match.phase<4
+ if(cup.visible){const k=match.phase/4;cup.position.set(61+k*4,height(61,-166)+.4+3*sin(pi*k),-166);cup.rotation.z=k*13}
+
+ const fx=sin(state.yaw),fz=cos(state.yaw)
+ if(carrying){safe.position.set(x+fx*1.15,y+.35+sin(stepT)*.06,z+fz*1.15);safe.rotation.y=state.yaw}
+ else if(day===0&&n===0){safe.position.set(-2.8,Y,-3.6);safe.rotation.y=pi}
+ else safe.position.set(-129,height(-129,-38),-38)
+ friends.forEach(({m,x:mx,z:mz},i)=>{
+  let following=carrying||(hunt&&[0,2,3].includes(i))
+  if(following){
+   const b=carrying?(i===0?2.36:i<=2?.65:1.72):-2.3-(i%2)*1.6,l=carrying?(i===0?0:i%2?1.36:-1.36):(i-1)*1.2
+   mx=x+b*fx+l*fz;mz=z+b*fz-l*fx
+   m.rotation.y=carrying?(i===0?state.yaw+pi:state.yaw+(i%2?-pi/2:pi/2)):state.yaw
+  }else if(state.evening){
+   mx=cos(i*TA/5)*2.65;mz=sin(i*TA/5)*2.65;m.rotation.y=Math.atan2(-mx,-mz)
+  }else m.rotation.y=Math.atan2(-mx,-mz)
+  m.rotation.x=0;m.position.set(mx,height(mx,mz),mz)
+  if(at(2,2)){
+    const bz=-1.52+i*.63
+    m.position.set(board.position.x+(i%2?.28:-.28),.31+board.position.y-board.rotation.x*bz,board.position.z+bz);m.rotation.set(board.rotation.x*.78,pi/2,0)
+  }else m.rotation.z=0
+  if(aboard&&!at(2,2)){
+    const own=i===1||i===4,craft=own?boat:tow,a=craft.rotation.y
+    const seat=own?(i===1?1.53:.4):(i===0?1.23:i===2?0:-1.21)
+    m.position.set(craft.position.x+sin(a)*seat,craft.position.y+.46,craft.position.z+cos(a)*seat)
+    m.rotation.y=a+(seat>1?pi:0)
+  }
+  if(at(3,3)&&i===0)m.rotation.y=-.45
+  if(at(3,4)&&i===0&&D(target())<14)m.position.set(61,height(61,-166)-.82+(match?1-match.n/3:0),-166)
+  if(at(3,3)&&i===3)m.position.set(x-3,y-.25,z+2)
+  if(!at(2,2))m.rotation.z=0
+  animateMan(m,stepT+i,following?walking:0,carrying)
+ })
+ dog.position.set(-5.3+2.6*sin(.49*t),Y+.036*abs(sin(t*6)),1.44+cos(t*.83));dog.rotation.y=Math.atan2(cos(.49*t),-.7*sin(t*.83))
+ bear.visible=at(3,3)&&D(target())<20
+ bear.position.set(172,height(172,-285),-285);bear.rotation.y=-.43
+ flames.forEach((f,i)=>f.scale.y=.7+.46*sin(8*t+i*3)+.24*sin(13*t+i))
+ smokes.forEach((f,i)=>{const a=(t*.22+i/9)%1;f.position.set(.17*sin(i+t)+a*.35,Y+.9+3.1*a,a*a*(state.evening?8:2.5));f.scale.setScalar(.14+.58*a);f.material.opacity=.29*(1-a)})
+ fireLight.intensity=(state.evening?28:10)+3*sin(10*t)
+ waterMat.uniforms.time.value=t
+ const p=target();marker.position.set(p[0],(aboard?0:height(...p))+(at(0,0)?1.9:2.6)+sin(t*2)*.16,p[1]);marker.visible=!intro&&D(p)>radius()*.8;marker.rotation.y=t*1.75
+ const sx=state.aboard?0:x,sz=state.aboard?0:z;sun.position.set(sx-26,65,sz-29);sun.target.position.set(sx,0,sz);sun.castShadow=!state.aboard
+ if(intro){
+  camera.position.set(-13+.8*sin(t*.13),Y+3.55,-4+1.5*cos(t*.13));camera.lookAt(-.9,Y+1.65,-.25)
+ }else{
+  const sup=at(2,2)
+  let yaw=sup?-pi/2:cameraYaw,dist=aboard?10.4:carrying?6.35:5.18,aim=new V(x,y+(aboard?1.4:1.32),z)
+  if(sup){camTilt=.24;aim.copy(board.position);aim.y+=innerHeight<520?-.05:.72;dist=max(6.6,4.7/camera.aspect)}
+  if(aboard&&!towing&&!sup&&day!==5){aim.x+=2.6*fz;aim.z-=2.6*fx;dist=max(11,8.6/camera.aspect)}
+  if(towing){yaw+=.63;dist=15;aim.x-=fx*3.6;aim.z-=fz*3.6}
+  let over=0
+  for(const cabin of cabins){
+   const p=cabin.position,inside=abs(p.x-x)<2.8&&abs(p.z-z)<2.1
+   if(inside)over=1
+  }
+  let cx=aim.x-sin(yaw)*dist*cos(camTilt),cz=aim.z-cos(yaw)*dist*cos(camTilt),cy=aim.y+sin(camTilt)*dist+.6
+  if(over){cx=x-sin(yaw)*.48;cz=z-cos(yaw)*.48;cy=y+1.83;aim.set(x+sin(yaw)*2,y+1.28,z+cos(yaw)*2);hero.visible=false}
+  else{
+   for(const c of cabins)if(abs(cx-c.position.x)<3.45&&abs(cz-c.position.z)<2.88){cx=x-sin(yaw)*1.5;cz=z-cos(yaw)*1.5;cy=y+2.16}
+   cy=max(cy,height(cx,cz)+1.28)
+  }
+  if(shots){camera.position.set(7.98,Y+1.91,2.6);camera.lookAt(7.98,Y+1.51,-2.35)}
+  else if(cup.visible||at(3,4)&&match){camera.position.set(61,height(61,-166)+2.7,-160);camera.lookAt(61,height(61,-166)+1,-166)}
+  else {camera.position.set(cx,cy,cz);camera.lookAt(aim)}
+ }
+ sky.position.copy(camera.position)
+}
+let last=performance.now()
+function run(now){
+ dt=min(.064,(now-last)/1000);last=now;t+=dt
+ if(mode==='play')move()
+ if(mode==='play'||mode==='minigame'){
+  updateHud();if(mode==='minigame'){if(match.balance)balanceTick();else barTick()}
+  if(prefs.sound&&t>ambient&&mode==='play'){
+   ambient=t+4+rand()*7
+   if(!state.aboard){tone(1900,.18,.012,2610);tone(1840,.2,.012,2240,.21)}
+  }
+ }
+ stepScene();renderer.render(scene,camera);requestAnimationFrame(run)
+}
+title()
+requestAnimationFrame(run)

@@ -1,0 +1,15 @@
+node_modules/
+karelia.html
+dist/
+*.log
+.DS_Store
+.env
+.env.*
+# Личные материалы поездок
+work/
+outputs/
+raw/
+*.mp4
+*.mov
+*.gpx
+*.geojson

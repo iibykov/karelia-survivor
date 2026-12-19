@@ -1,0 +1,83 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Карельский выживальщик — Последний «Пикник»</title>
+<style>
+*{box-sizing:border-box;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none}body{margin:0;overflow:hidden;background:#1a3e39;color:#fff9e7;font:16px/1.45 system-ui,-apple-system,Arial,sans-serif}
+canvas{display:block;width:100%;height:100%}#view,#ui,#veil,#touch{position:fixed;inset:0}#touch,#ui{pointer-events:none}
+button{pointer-events:auto;font:inherit;font-weight:650;cursor:pointer;background:#ffca62;color:#193d33;border:0;border-radius:10px;padding:13px 22px;box-shadow:0 2px 0 #0002}
+button:hover{filter:brightness(1.09)}button:active{transform:translateY(2px)}button:focus-visible{outline:2px solid #fff}
+.secondary{background:#fffae518;color:#fffbe8;border:1px solid #fff8df55}
+#veil{display:flex;align-items:center;justify-content:center;z-index:5;background:#0b241e65;padding:20px;backdrop-filter:blur(3px)}
+#veil.title{justify-content:flex-start;background:linear-gradient(90deg,rgba(6,33,32,.93),rgba(7,40,36,.68) 32%,transparent 73%);backdrop-filter:none;padding:6vw}
+#panel{background:#113e38f7;border:1px solid #b2c89d6e;width:min(545px,100%);border-radius:20px;padding:clamp(20px,4vw,36px);max-height:92dvh;overflow-y:auto;touch-action:pan-y;box-shadow:0 16px 70px #11221542}
+#panel *{touch-action:pan-y}
+.title #panel{width:auto;max-width:760px;padding:0 3px 8px;border:0;background:none;box-shadow:none}
+h1,h2{font-family:Georgia,'Times New Roman',serif;letter-spacing:-.04em;line-height:1.04;margin:14px 0 16px;text-wrap:balance}
+h1{font-size:clamp(38px,6.6vw,99px);text-shadow:0 3px 24px #071e1c66}
+h2{font-size:clamp(27px,4vw,42px)}
+.sub{font:italic clamp(24px,3.2vw,48px)/1.2 Georgia;color:#ffce73;margin:8px 0 34px}
+.eyebrow{letter-spacing:.15em;font-size:12px;font-weight:750;color:#f5cf88;text-transform:uppercase}
+p{margin:0 0 16px}#panel p{font-size:clamp(15px,1.35vw,18px)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+small{display:block;font-size:13px;color:#c2d7cd;margin-top:16px;max-width:440px}
+#agenda,#nav,#tips,#speech,#legend,#aim,#meters{position:absolute;background:#0c332de6;box-shadow:0 3px 12px #11221122;border:1px solid #ebf2da33;border-radius:14px}
+#agenda{left:18px;top:18px;padding:14px 18px;max-width:min(405px,68%);font-size:15px}
+#mission{font-weight:bold;font-size:19px;margin:3px 0}
+#nav{right:18px;top:18px;display:flex;gap:4px;padding:4px}
+#nav button{padding:9px 14px;background:none;color:white;box-shadow:none;font-size:15px}
+#aim{left:50%;top:20%;transform:translate(-50%,-50%);display:flex;align-items:center;padding:5px 12px 5px 7px;gap:6px;border-radius:30px;font-weight:bold;font-size:14px;color:#ffdc8a}
+#arrow{font-size:22px;line-height:1}#speech,#tips,#legend,#meters{left:50%;transform:translateX(-50%);text-align:center}
+#speech{bottom:144px;width:max-content;max-width:min(620px,80%);padding:11px 20px;font-size:17px}
+#tips{bottom:59px;background:transparent;border:0;box-shadow:none;width:max-content;max-width:84vw}
+#tips button{padding:10px 20px}#legend{font-size:13px;bottom:15px;padding:6px 12px;width:max-content;max-width:96vw;color:#e3ead5}
+#meters{bottom:200px;padding:14px;width:min(370px,70vw);font-weight:600}
+.track{background:#061f1c;height:18px;border-radius:5px;position:relative;margin:12px 0}
+.zone,.hand{position:absolute;height:100%;background:#79b879;border-radius:4px}.hand{height:28px;top:-5px;width:5px;background:#ffd160}
+#stick,#nub,#tap{position:absolute;pointer-events:auto}#stick{width:128px;height:128px;left:25px;bottom:26px;border-radius:50%;background:#0b302d61;border:2px solid #fff9}
+#nub{width:54px;height:54px;top:35px;left:35px;border-radius:50%;background:#fffc}
+#tap{right:24px;bottom:48px;width:80px;height:80px;border-radius:50%;font-size:30px}
+#panel label{display:flex;align-items:center;justify-content:space-between;margin:9px 0;padding:10px 0;border-bottom:1px solid #b5caba42}
+input{width:23px;height:23px;accent-color:#ffc861}
+#panel svg{width:100%;border-radius:10px}
+[hidden]{display:none!important}
+@media(max-width:720px),(max-height:520px){#agenda{left:7px;top:7px;padding:8px 10px;max-width:54%;font-size:12px}#mission{font-size:15px;margin:1px 0}.eyebrow{font-size:10px}#nav{right:6px;top:6px}#nav button{padding:7px;font-size:12px}#stick{width:104px;height:104px;bottom:17px;left:12px}#nub{width:44px;height:44px;left:28px;top:28px}#tap{right:12px;bottom:33px;width:68px;height:68px}#aim{top:29%;font-size:12px}#speech{font-size:14px;bottom:32%;padding:7px 10px}#tips{bottom:8%;max-width:45vw;font-size:13px}#tips button{padding:8px 10px}#meters{bottom:32%;padding:9px}#panel{padding:18px}.title .sub{margin-bottom:20px}#veil.title{padding:5vw}.actions{margin-top:12px}button{padding:10px 14px}small{font-size:12px;margin-top:8px}h1{margin-top:7px}}
+@media(max-height:520px){h1{font-size:42px}.title .sub{font-size:24px;margin:8px 0}#aim{left:74%;top:21%}#agenda{max-width:51%}#legend{display:none}}
+
+#lean{position:fixed;bottom:65px;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:auto}
+#lean button{touch-action:none;padding:12px 23px}
+#berries{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:12px;background:#224832;border-radius:12px;margin:10px auto}
+#berries button{display:block;width:min(9vw,50px);aspect-ratio:1;border-radius:50%;padding:0;justify-self:center;box-shadow:inset -5px -5px 8px #112c4466,1px 5px 7px #031918}
+.bluefruit{background:radial-gradient(circle at 33% 24%,#b1b8ed 4%,#7077b6 21%,#2c3668 64%)}
+.unripe{background:radial-gradient(circle at 32% 28%,#d1eb75,#769944 60%)}
+#berries button:after{content:'✶';color:#172541af;font-size:19px}
+@media(max-width:500px){#lean{bottom:145px}#meters{bottom:31%}#lean button{padding:9px 18px}#nav button{font-size:11px;padding:5px}}
+
+.mini #meters{bottom:121px;padding:10px 14px;font-size:15px}
+.mini #lean,.mini #tips{bottom:58px}
+.mini #lean button,.mini #tips button{padding:9px 18px}
+@media(max-height:520px){
+ .mini #meters{bottom:61px;padding:5px 12px;font-size:12px}
+ .mini .track{height:12px;margin:6px 0}
+ .mini .hand{height:20px;top:-4px}
+ .mini #lean,.mini #tips{bottom:12px}
+ .mini #lean button,.mini #tips button{font-size:13px}
+ .mini #hint{display:none}
+ #speech{bottom:16%;max-width:48vw;font-size:12px}
+ #speech:has(+ #tips:not([hidden])){bottom:22%}
+ #berries button{width:34px}
+}
+@media(max-width:500px){
+ .mini #meters{bottom:113px;width:86vw;font-size:14px}
+ .mini #lean{bottom:48px}
+ #agenda{max-width:calc(100% - 147px)}
+ #speech{bottom:23%}
+ h1{font-size:min(10.7vw,46px)}
+}
+</style></head>
+<body><canvas id="view"></canvas><div id="ui" hidden>
+<div id="agenda"><div id="day" class="eyebrow"></div><div id="mission"></div><div id="hint"></div></div>
+<div id="nav"><button id="auto">Идти</button><button id="mapbtn">Карта</button><button id="pause">II</button></div>
+<div id="aim"><span id="arrow">↑</span><span id="dist"></span></div>
+<div id="speech" hidden></div><div id="tips" hidden><button id="use"></button></div><div id="legend"></div>
+<div id="meters" hidden><div id="barname"></div><div class="track"><div class="zone"></div><div class="hand"></div></div><div id="score"></div></div>
+<div id="lean" hidden><button id="left">← Левее</button> <button id="right">Правее →</button></div><div id="touch" hidden><div id="stick"><div id="nub"></div></div><button id="tap">✋</button></div>
+</div><div id="veil" class="title"><div id="panel"><div class="eyebrow">Карелия · Шалозеро</div><h2>Собираем снасти…</h2></div></div>
+<script>/*BUNDLE*/</script></body></html>
