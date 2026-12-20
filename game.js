@@ -1196,6 +1196,15 @@ $('#stick').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);sti
 $('#stick').onpointermove=e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))stick(e)}
 $('#stick').onlostpointercapture=resetStick
 canvas.onpointerdown=e=>{
+ if(match?.fish&&mode==='minigame'){
+   const m=match,ray=new T.Raycaster(),p=new V(),a=m.water.yaw
+   ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)
+   if(ray.ray.intersectPlane(new T.Plane(new V(0,1,0),0),p)){
+     const x=p.x-state.x,z=p.z-state.z
+     m.aimAt(-x*cos(a)+z*sin(a),x*sin(a)+z*cos(a))
+   }
+   return
+ }
  if(match?.shoot){
    const ray=new T.Raycaster(),p=new V()
    ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)

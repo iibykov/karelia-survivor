@@ -1,3 +1,4 @@
+import {seating,neighbour,lineFrom,contact} from './casting.js'
 // Fishing distances in metres, time in seconds. Bathymetry is illustrative.
 const {sin,cos,hypot,min,max,PI}=Math
 const clamp=(v,l,h)=>max(l,min(h,v))
@@ -41,11 +42,54 @@ export class Spin {
    this.site=log.spot;this.water=waters[this.site]
    this.surgeSeed=r()*3;this.aim=0;this.power=0;this.elapsed=0;this.streak=0;this.depth=0;this.dist=0
    this.contestants=log.board.map((_,id)=>({id,next:9+r()*32,pose:0}))
+   this.station=seating(player,log.bow)
+   this.log.tangles??=0;this.log.freed??=0
+   this.targetRange=23;this.updateLines()
    this.phase='ready';this.tension=0;this.message='';this.bend=0
    this.school=Array.from({length:[17,14,6][this.site]},(_,i)=>{
      const d=i===0?13:7+29*r(),a=i===0?0:(r()-.5)*1.95
      return {d,a,seed:6*r(),target:.23+r()*.65,pike:r()<[.2,.65,.31][this.site],cool:0}
    })
+ }
+ updateLines(){
+   if(this.station[0].seat!==(this.log.bow?2.16:0))this.station=seating(this.id,this.log.bow)
+   this.lines=this.station.map((seat,i)=>i?neighbour(seat,i,this.elapsed):null)
+   if(this.phase==='tangle')this.lines[this.knot.index]=this.knot.line
+ }
+ aimAt(x,y){
+   if(this.phase!=='ready'&&this.phase!=='charge')return
+   x-=this.station[0].x;y-=this.station[0].y
+   if(y<1)return
+   this.targetRange=clamp(hypot(x,y),this.distanceAt(0),this.distanceAt(1))
+   this.aim=clamp(Math.atan2(x,y)-this.wind*.015*this.targetRange/25,-.94,.94)
+   this.message=''
+ }
+ forecast(length=this.phase==='charge'?this.range:this.targetRange){
+   const angle=this.aim+this.wind*.015*length/25
+   const player=lineFrom(this.station[0],angle,length)
+   let hazard=null
+   for(let i=1;i<this.lines.length;i++){
+     const line=this.lines[i],risk=contact(player,line)
+     if(risk&&(!hazard||risk.probability>hazard.probability))hazard={...risk,line,index:i}
+   }
+   if(hazard&&this.easy)hazard.probability*=.42
+   return {player,hazard}
+ }
+ checkLines(splash){
+   const risk=this.forecast(this.dist).hazard
+   if(!risk||(!splash&&!risk.line.casting))return
+   const key=risk.id+'-'+risk.turn
+   if(this.checked.has(key))return
+   this.checked.add(key)
+   if(this.r()>=risk.probability)return
+   this.knot={...risk,loose:0,move:0,pull:0}
+   this.log.tangles++;this.phase='tangle';this.timer=0;this.message=''
+ }
+ freeLine(){
+   this.log.freed++;this.phase='retrieve';this.timer=0
+   this.aim=clamp(this.aim+this.knot.away*.16,-.94,.94)
+   this.knot=null;this.speed=0;this.bottomTime=0
+   this.say('Распутали! Теперь можно мотать.')
  }
  get bait(){return lures[this.log.slot]}
  get rod(){return rigs[this.log.rig]}
@@ -53,8 +97,9 @@ export class Spin {
  get bearing(){return this.aim+this.drift}
  get wind(){return this.water.wind*(this.log.rain?1.65:1)}
  get drift(){return this.wind*.015*(this.dist/25)}
- get range(){
-   const v=8.5+this.power*10.4+(this.rod.length-2)*2
+ get range(){return this.distanceAt(this.power)}
+ distanceAt(power){
+   const v=8.5+power*10.4+(this.rod.length-2)*2
    return v*v/9.81*(.81+this.bait.g*.009)
  }
  say(msg,duration=2.3){this.message=msg;this.expires=this.elapsed+duration}
@@ -71,6 +116,16 @@ export class Spin {
  press(){
    switch(this.phase){
     case 'ready':this.phase='charge';this.timer=0;this.message='';break
+    case 'flight':
+     // Feather the line to stop short of a neighbour.
+     if(!this.braked){
+       this.braked=true
+       this.distance=max(this.dist+min(1.2,this.distance-this.dist),this.distance*.35)
+     }
+     break
+    case 'tangle':
+     if(this.knot.move>=1)this.freeLine()
+     break
     case 'bite':
      this.phase='fight';this.timer=0;this.tension=.42;this.slack=0;this.stress=0;this.idle=0
      this.fishSide=0;this.run=0;this.stamina=1
@@ -87,7 +142,7 @@ export class Spin {
  }
  release(){
    if(this.phase!=='charge')return
-   this.distance=this.range;this.phase='flight';this.timer=0
+   this.checked=new Set();this.braked=false;this.distance=this.range;this.phase='flight';this.timer=0
    this.duration=.54+this.distance*.018;this.log.casts++;this.air=1.6
  }
  strike(f){
@@ -95,13 +150,13 @@ export class Spin {
    this.hooked=catchSize(f.pike,this.r);this.message=''
  }
  tick(dt,hold=false,side=0,lift=false){
-   this.elapsed+=dt
+   this.elapsed+=dt;this.updateLines()
    if(this.elapsed>this.expires)this.message=''
    const L=this.log,b=this.bait,R=this.rod
    L.seconds+=dt
    this.companion=null
    for(const c of this.contestants){
-     if(c.id===this.id)continue
+     if(c.id===this.id||this.phase==='tangle'&&this.knot.id===c.id)continue
      c.next-=dt;c.pose=max(0,c.pose-dt)
      if(c.next<=0){
        c.next=(23+this.r()*37)*(c.id===1?.59:1)*(this.site===2?1.85:1)
@@ -116,9 +171,26 @@ export class Spin {
      if(this.phase==='charge')this.power=1-Math.abs(this.timer%2-1)
    }else if(this.phase==='flight'){
      const k=min(1,this.timer/this.duration)
-     this.dist=k*this.distance;this.air=1.6*(1-k)+this.distance*.52*k*(1-k)
-     if(k===1){this.phase='retrieve';this.timer=0;this.bottomTime=0;this.speed=0}
+     this.dist=this.braked?min(this.distance,this.dist+dt*6):k*this.distance
+     this.air=1.6*(1-k)+this.distance*.52*k*(1-k)
+     if(k===1){
+       this.dist=this.distance;this.phase='retrieve';this.timer=0;this.bottomTime=0;this.speed=0
+       this.checkLines(true)
+     }
+   }else if(this.phase==='tangle'){
+     const k=this.knot
+     if(hold){
+       k.pull+=dt
+       if(k.pull>(this.easy?4:2.4)){this.knot=null;this.lost('Узел затянулся. Потеряли приманку.')}
+     }else{
+       k.pull=max(0,k.pull-dt*.72)
+       k.loose=min(1,k.loose+dt*1.6)
+       if(k.loose===1)k.move=clamp(k.move+dt*side*k.away*(this.easy?2.2:1.25),0,1)
+       if(k.move>=1&&this.easy)this.freeLine()
+     }
    }else if(this.phase==='retrieve'){
+     this.checkLines(false)
+     if(this.phase==='tangle')return
      this.speed+=((hold?R.reel:0)-this.speed)*min(1,dt*6.2)
      this.dist-=this.speed*dt
      if(this.dist<=1.8){this.ready('Пусто. Смени направление или глубину.');return}

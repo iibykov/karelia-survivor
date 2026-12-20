@@ -62,7 +62,12 @@ function playWeek(id){
          if(!match.flight&&cans.some((can,i)=>!match.down[i]&&Math.abs(match.aim+match.drift-can.position.x)<.15))interact()
        }else if(match.fish){
          const m=match
-         if(m.phase==='ready'){angling.release();angling.press()}
+         if(m.phase==='ready'){m.aim=0;angling.release();angling.press()}
+         if(m.phase==='tangle'){
+           angling.release()
+           keys[m.knot.away===1?'ArrowRight':'ArrowLeft']=1
+           if(m.knot.move>=1)angling.press()
+         }
          if(m.phase==='charge'&&m.power>.74)angling.release()
          if(m.phase==='retrieve'||m.phase==='fight'){
            const wind=m.phase==='retrieve'?m.depth>Math.min(1.62,m.bottom-.34):m.tension<.65

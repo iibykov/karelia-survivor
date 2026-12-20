@@ -30,6 +30,7 @@ export function fishingUI(api){
  ui.innerHTML=`<div class="waterInfo"><b id="spot"></b><span id="wind"></span></div>
  <div id="crewTalk" hidden></div>
  <button id="leaveRod" aria-label="Отложить спиннинг">×</button>
+ <div id="sector"><svg viewBox="-35 -44 70 48" aria-label="Схема заброса сверху"></svg><div id="risk"></div></div>
  <div id="depth"><svg viewBox="0 0 240 74" id="profile"></svg><div id="readout"></div></div>
  <section id="reelUI">
  <div id="castText"><strong id="stageLabel"></strong><small id="instruction"></small></div>
@@ -38,6 +39,28 @@ export function fishingUI(api){
  <label id="dragLabel">Фрикцион <input type="range" min="32" max="96" step="4" id="clutch"><span id="brake"></span></label>
  </section>`
  document.body.append(ui)
+ const chart=el('sector').querySelector('svg')
+ function pinpoint(e){
+   if(!round)return
+   const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(chart.getScreenCTM().inverse())
+   round.aimAt(point.x,-point.y)
+ }
+ chart.onpointerdown=e=>{chart.setPointerCapture(e.pointerId);pinpoint(e)}
+ chart.onpointermove=e=>{if(chart.hasPointerCapture(e.pointerId))pinpoint(e)}
+ function plan(m){
+   const {player,hazard}=m.phase==='tangle'?m.forecast(m.dist):m.forecast(),danger=m.phase==='tangle'?m.knot:hazard
+   const path=(a,color,w)=>'<path d="M'+a.x+' '+(-a.y)+'L'+a.tx+' '+(-a.ty)+'" stroke="'+color+'" stroke-width="'+w+'"/><circle cx="'+a.tx+'" cy="'+(-a.ty)+'" r="1.1" fill="'+color+'"/>'
+   const pole=m.station[0]
+   const gold=danger?'#ff7852':'#ffd36a'
+   chart.innerHTML=[10,20,30,40].map(r=>'<path d="M-'+r+' 0 A'+r+' '+r+' 0 0 1 '+r+' 0" fill="none" stroke="#719d90" stroke-width=".23"/>').join('')+
+    '<g fill="#83ac9d" font-size="3"><text x="-32" y="-19">20 м</text><text x="-32" y="-38">40 м</text></g>'+
+    '<g fill="#f3e5bf"><rect x="-3" y="-.9" width="6" height="1.8" rx=".8"/><rect x="7" y="-13" width="6" height="1.8" rx=".8" transform="rotate(-12 10 -12)"/></g>'+
+    m.lines.slice(1).map(a=>a.length>1?path(a,danger?.id===a.id?'#ff9970':'#9edce4',.52):'').join('')+
+    path(player,gold,.78)+'<circle cx="'+pole.x+'" cy="'+(-pole.y)+'" r="1.1" fill="'+gold+'"/>'+
+    (danger?'<circle cx="'+danger.x+'" cy="'+(-danger.y)+'" r="1.85" fill="none" stroke="#ff7456" stroke-width=".74"/>':'')
+   el('risk').textContent=danger?ctx().crew[danger.id].name+' · '+(m.phase==='tangle'?'перехлёст':danger.crossed?'пересечение':'слишком близко'):'Выбери точку на схеме'
+   el('risk').style.color=danger?'#ffab88':'#d5e5db'
+ }
  const buttons=[['turnL',-1],['turnR',1],['raise',2],['windUp',0]]
  for(const [id,k] of buttons){
    const b=el(id)
@@ -86,7 +109,7 @@ export function fishingUI(api){
      '<div class="rigs">'+rigs.map((o,i)=>'<button data-rod="'+i+'" class="'+(i===L.rig?'active':'')+'">'+o.name+'<span>'+o.length.toFixed(2)+' м · '+o.test+' · '+o.line+' кг</span></button>').join('')+'</div>'+
      (s.fishing?'<div class="weatherRow">'+['Утро','Полдень','Вечер','Дождь'].map((name,i)=>'<button data-sky="'+i+'" class="'+((L.sky??2)===i?'active':'')+'">'+name+'</button>').join('')+'</div>':'')+
      '<div class="weatherRow stance"><button id="stance">'+(L.bow?'Сижу на носу · Встать':'Стою в лодке · Сесть на нос')+'</button></div>'+
-     '<p class="fishNote">'+(L.rig===0&&L.slot===2?'Колебалка тяжелее теста. Выбери «Универсал».':water.hint)+'</p><small>Удерживай кнопку заброса и отпусти. Дай приманке опуститься. Удерживай подмотку, при ударе отпусти и нажми снова.</small>',actions,'tackle')
+     '<p class="fishNote">'+(L.rig===0&&L.slot===2?'Колебалка тяжелее теста. Выбери «Универсал».':water.hint)+'</p><small>Укажи цель на воде или схеме. Голубые линии — друзья, красный цвет — риск перехлёста. Зажми заброс и отпусти у метки. Дай блесне опуститься, мотай. На удар отпусти и нажми снова.</small>',actions,'tackle')
    el('stance').onclick=()=>{L.bow=!L.bow;box()}
    document.querySelectorAll('[data-sky]').forEach(k=>k.onclick=()=>{
      L.sky=+k.dataset.sky;L.hour=[8,13,20.25,15][L.sky];L.rain=L.sky===3;box()
@@ -107,6 +130,7 @@ export function fishingUI(api){
  function launch(){
    const {state:s,easy}=ctx(),L=s.afterFish
    if(!round||round.site!==L.spot||round.log!==L)round=new Spin(L,s.player,api.random,easy)
+   round.updateLines()
    if(round.phase==='empty'||round.phase==='landed'){round.ready('');round.streak=0}
    clear();api.set(round);ui.hidden=false
    round.savedLosses=L.losses
@@ -130,7 +154,7 @@ export function fishingUI(api){
    if(s.fishing)actions.push(['В меню',quit])
    const top=read('trophies',{})
    const stats=['Окунь','Щука'].map(name=>name+' '+(top[name]?top[name].grams+' г · '+top[name].bait:'—')).join(' / ')
-   panel('Шалозеро · '+L.casts+' забр. · Потери '+L.losses,fish?fish.name+' · '+fish.grams+' г':'Взвешивание',
+   panel('Шалозеро · '+L.casts+' забр. · Потери '+L.losses+' · Перехлёсты '+(L.tangles||0),fish?fish.name+' · '+fish.grams+' г':'Взвешивание',
     (fish?specimen(fish)+'<p>'+lures[L.slot].name+' · '+waters[L.spot].name+'</p>':'')+scoreboard(L)+'<small>Личные рекорды за все выезды<br>'+stats+'</small>',actions,'tackle')
  }
  function tick(dt,keys){
@@ -146,6 +170,12 @@ export function fishingUI(api){
    }
    until-=dt
    if(phase!==m.phase){
+     if(m.phase==='tangle'){
+       tone(210,.23,.09,77)
+       const quips=['Ты за рыбой или за моей блесной?','На камни встаём вместе, кидаем по очереди.','Спиннинг целый. Давайте это сразу запишем.','Две блесны по цене одной!','Я подожду. Конечно, сколько потребуется.','Только не говорите, что мне опять тащить вас на буксире.']
+       comment=ctx().crew[m.knot.id].name+' · '+(ctx().tease?quips[m.knot.id]:'Я остановился. Ослабь леску.')
+       until=3
+     }
      if(m.phase==='empty'||m.log.losses!==m.savedLosses&&m.phase==='ready'){m.savedLosses=m.log.losses;save()}
      if(m.phase==='bite')tone(380,.15,.14,1140)
      if(phase==='flight')tone(330,.22,.07,64)
@@ -164,10 +194,15 @@ export function fishingUI(api){
  }
  function draw(){
    const m=round,p=m.phase,ready=p==='ready',busy=['fight','net'].includes(p)
+   const show=ready||p==='charge'||p==='tangle'
+   el('depth').hidden=show;el('sector').hidden=!show
+   if(show)plan(m)
+   const k=m.knot,sideHint=k?.away===1?'вправо ▶':'влево ◀'
    const info={
-     ready:['Заброс · '+Math.round(m.aim*57.3)+'°','Выбери направление стрелками. Зажми и отпусти.','Заброс'],
-     charge:['Замах · '+Math.round(m.range)+' м','Отпусти, когда наберёшь нужную силу.','Отпусти'],
-     flight:['В полёте','После всплеска дай приманке заглубиться.','Полёт'],
+     ready:['Заброс · '+Math.round(m.aim*57.3)+'° · '+Math.round(m.targetRange)+' м','Стрелки или касание воды. Зажми до метки и отпусти.','Заброс'],
+     charge:['Замах · '+Math.round(m.range)+' м',m.forecast().hazard?'Чужая леска! Смени угол или брось короче.':'Отпусти у метки '+Math.round(m.targetRange)+' м.','Отпусти'],
+     flight:['В полёте',m.braked?'Притормозили. Дай приманке заглубиться.':'Ещё одно нажатие укоротит заброс.',m.braked?'Полёт':'Тормоз'],
+     tangle:['Перехлёст · '+(k?ctx().crew[k.id].name:''),k?.pull>.28?'Отпусти подмотку! Узел затягивается.':k?.loose<1?'Не мотай. Дай леске слабину.':k?.move<1?'Удерживай '+sideHint+', чтобы развести лески.':'Теперь нажми подмотку, чтобы освободиться.',k?.move>=1?'Снять узел':'Отпусти'],
      retrieve:['Проводка · '+m.dist.toFixed(1)+' м',m.depth>=m.bottom-.08?'Дно! Подними вершинку, чтобы избежать зацепа.':'Держи подмотку. Пауза заглубляет приманку.','Мотать'],
      bite:['Удар!','Отпусти и нажми ещё раз.','Подсечь!'],
      snag:['Зацеп!','Дай слабину на мгновение и дёрни.','Отцепить'],
@@ -184,7 +219,13 @@ export function fishingUI(api){
    el('boxBtn').disabled=!ready&&p!=='empty'
    el('spin').dataset.phase=p
    el('lineBar').className=busy?p:''
-   const progress=busy?p==='net'?.5+m.fishSide*.5:m.tension/1.18:ready?.5+m.aim/2:p==='charge'?m.power:m.dist/46
+   const mark=el('lineBar').querySelector('i')
+   mark.hidden=p!=='charge'
+   if(!mark.hidden){
+     const velocity=Math.sqrt(m.targetRange*9.81/(.81+m.bait.g*.009))
+     mark.style.left=pc(Math.min(1,Math.max(0,(velocity-8.5-(m.rod.length-2)*2)/10.4)))
+   }
+   const progress=p==='tangle'?(k.loose*.25+k.move*.75):busy?p==='net'?.5+m.fishSide*.5:m.tension/1.18:ready?.5+m.aim/2:p==='charge'?m.power:m.dist/46
    el('lineBar').querySelector('b').style.left=pc(Math.max(0,Math.min(progress,1)))
    const points=Array.from({length:43},(_,i)=>(i*5.55)+','+(9+groundDepth(m.site,i,m.aim)*7.5)).join(' ')
    const key=m.site+'-'+m.aim.toFixed(2)

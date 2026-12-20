@@ -212,6 +212,13 @@ button:disabled{opacity:.52}
 #crewTalk{width:max-content;max-width:min(44vw,435px)}
 @media(max-width:600px){#crewTalk{max-width:90vw;top:165px}}
 @media(max-width:550px),(max-height:550px){.person em{display:block;font-size:10px}}
+#sector{position:absolute;left:14px;top:97px;width:210px;border-radius:14px;padding:5px 8px 8px;border:1px solid #fff3;background:#082f29ed}
+#sector svg{width:100%;display:block;cursor:crosshair;pointer-events:auto}
+#risk{font-size:13px;text-align:center}
+#lineBar i{position:absolute;top:-3px;bottom:-3px;border-radius:3px;background:#a2e3a9;width:6px;transform:translateX(-50%)}
+#spin[data-phase=tangle] #windUp{background:#ff9869}
+@media(max-width:600px),(max-height:520px){#sector{top:72px;left:7px;width:157px;padding:4px}#risk{font-size:11px}}
+@media(max-width:600px){#spin:has(#sector:not([hidden])) #crewTalk{top:207px}}
 #hoist{background:#ff9854}
 @media(max-width:550px){#roads button,#lean #hoist{font-size:12px;padding:8px 7px}}
 </style></head>
