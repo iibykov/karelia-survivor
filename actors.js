@@ -43,96 +43,170 @@ function sculpt(parent){
    mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh)
    return mesh
  }
- return {oval,band,form,finish}
+ return {oval,band,form,finish,add}
 }
 const look=[
  // skin, hair, shirt, trousers, torso width, depth, stature, head width
- [0xe8a27a,0x48322a,0xefd77b,0x364950,.353,.27,1.05,1.08],
+ [0xe8a27a,0x48322a,0xefd77b,0x364950,.363,.283,1.065,1.095],
  [0xe29b70,0x68351e,0x283930,0x4b503d,.31,.234,1.01,1],
  [0xf1b688,0x65391f,0x8b7464,0x82755a,.248,.17,1.035,.89],
- [0xf2bc93,0x97633e,0x86bace,0x324652,.263,.176,.99,.94],
+ [0xf2bc93,0x8c5b36,0x86bace,0x324652,.263,.176,.99,.94],
  [0xe4aa83,0x302929,0x193d39,0x504f42,.303,.224,.973,1.01],
- [0xe5a77f,0x644631,0x203142,0x575941,.28,.198,1.015,.97]
+ [0xe5a77f,0x543a2b,0x203142,0x575941,.28,.198,1.015,.97]
+]
+// Cheek, chin and temple cross sections differ independently. The same
+// surface sampler anchors the lids, lips and beard to the actual profile.
+const profiles=[
+ // jaw, chin, cheek, temple, length, face depth, nose projection, eye line, eye gap, smile
+ [.177,.119,.205,.201,1.01,.209,.057,.231,.081,.083],
+ [.172,.110,.207,.194,.966,.205,.048,.224,.078,.092],
+ [.122,.076,.184,.198,1.093,.204,.077,.238,.076,.098],
+ [.139,.083,.176,.207,1.066,.196,.054,.212,.077,.065],
+ [.171,.108,.205,.197,.951,.213,.043,.228,.085,.103],
+ [.156,.089,.192,.194,1.037,.208,.069,.235,.074,.081]
 ]
 function face(body,id){
  const [skin,hair,,,,,,width]=look[id],head=group(body)
- head.position.y=1.447;head.scale.set(width,id===2?1.03:1,1)
- const {oval,form,band,finish}=sculpt(head)
- const jaw=[.163,.145,.116,.122,.151,.142][id]
- const beard=id===0||id===1, chin=id===1?-.076:.001
- form([[.014,.02,.055,.086],[.033,jaw*.8,.12,.06],[.093,jaw,.161,.035],
-       [.171,.194,.199,.013],[.245,.203,.208,0],[.332,.204,.201,-.01],[.416,.172,.165,-.025],
-       [.46,.115,.118,-.026],[.482,.001,.001,-.03]],skin)
+ const [jaw,chin,cheek,temple,length,depth,tip,level,gap,smile]=profiles[id]
+ head.position.y=1.439;head.scale.set(width,length,1)
+ const {oval,form,band,finish,add}=sculpt(head)
+ const shade=(c,k)=>new T.Color(c).multiplyScalar(k)
+ const shadow=shade(skin,.68),beard=id<2
+ const rows=[[.004,.012,.02,.105],[.026,chin,.116,.067],[.061,jaw*.9,.153,.045],
+ [.105,jaw,.175,.03],[.158,cheek*.955,depth-.012,.016],[.194,cheek,depth,.006],
+ [level,cheek*.987,depth-.003,0],[.27,temple,depth,0],[.323,temple,.205,-.008],
+ [.379,temple*.968,.19,-.016],[.425,.164,.166,-.021],[.468,.105,.112,-.022],[.493,.001,.003,-.03]]
+ function section(y){
+   let i=1
+   while(i<rows.length-1&&rows[i][0]<y)i++
+   const a=rows[i-1],b=rows[i]
+   return b.map((v,j)=>T.MathUtils.lerp(a[j],v,(y-a[0])/(b[0]-a[0])))
+ }
+ const front=(x,y,row=section(y))=>row[3]+row[2]*Math.sqrt(Math.max(0,1-(x/row[1])**2))
+ const xyz=[],idx=[],colors=[],n=52
+ const stubble=[.95,.99,.035,.28,.32,.49][id],base=new T.Color(skin),whiskers=new T.Color(hair)
+ for(let j=0;j<=46;j++){
+   const y=.004+j*.489/46,row=section(y)
+   for(let i=0;i<n;i++){
+     const a=PI*2*i/n,x=row[1]*sin(a),z=row[3]+row[2]*cos(a)
+     xyz.push(x,y,z)
+     const edge=.131+.055*(x/.2)**2-.032*cos(10*x)
+     const k=T.MathUtils.smoothstep(edge-y+.025,0,.048)
+     const blush=Math.exp(-((y-.174)**2+(Math.abs(x)-.122)**2)/.0017)*Math.max(0,cos(a))
+     base.clone().lerp(new T.Color(0xd57055),blush*.32).lerp(whiskers,k*stubble)
+       .multiplyScalar(1-.12*k+.07*k*sin(i*258+j*321)).toArray(colors,colors.length)
+     if(j){const p=(j-1)*n+i,q=(j-1)*n+(i+1)%n;idx.push(p,q,p+n,q,q+n,p+n)}
+   }
+ }
+ const shell=new T.BufferGeometry()
+ shell.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ shell.setIndex(idx);shell.computeVertexNormals();add(shell,skin)
+ shell.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  if(beard){
-   form([[chin,.01,.03,.095],[chin+.025,jaw*.78,.098,.099],[.051,.174,.159,.059],
-     [.104,.189,.179,.033],[.158,.195,.19,.008],[.2,.19,.173,-.012]],hair)
-   for(let i=-6;i<=6;i++){
-     const a=i*.19
-     oval(.153*sin(a),chin+.053+.049*(1-cos(a)),.067+.11*cos(a),.036,.049+.006*sin(i*8),.04,
-       new T.Color(hair).multiplyScalar(.82+.21*cos(i*3)),a*.43)
+   const low=id===1?-.083:-.008
+   form([[low,.013,.028,.102],[low+.027,chin,.096,.095],[.052,jaw+.011,.164,.048],
+     [.104,jaw+.013,.175,.031],[.148,.201,.163,.001],[.192,.191,.129,-.018]],hair,38)
+   for(let i=-22;i<=22;i++){
+     const a=i*.062,x=.166*sin(a),h=low+.052+.095*(1-cos(a)),z=.072+.103*cos(a)
+     oval(x,h+.006*sin(i*4),z,.024,.044+.006*cos(i*4),.026,
+       id===0&&i%7===1?0x63554a:shade(hair,.63+.55*cos(i*7)**2),a*.48)
    }
- }else if(id!==2){
-   // Warm shadow of stubble under the jaw.
-   const stubble=new T.Color(skin).lerp(new T.Color(hair),id===3?.17:.38)
-   form([[.011,.012,.05,.083],[.028,jaw*.82,.12,.063],[.091,jaw+.005,.167,.04],[.128,.175,.184,.023],[.157,.19,.19,.014],[.174,.19,.189,.009]],stubble)
  }
- const eyes=group(head);eyes.position.y=.226
- const eye=sculpt(eyes)
+ const eyes=group(head),brows=group(head),mouth=group(head)
+ eyes.position.y=level;mouth.position.set(0,.098,beard?.225:.207)
+ const eye=sculpt(eyes),brow=sculpt(brows),lip=sculpt(mouth)
+ const h=[.017,.016,.017,.02,.014,.018][id],iris=[0x4c4940,0x584333,0x51736c,0x557178,0x493a2e,0x467077][id]
  for(const s of [-1,1]){
-   oval(s*.196,.194,-.006,.043,.071,.034,skin,-s*.13)
-   oval(s*.217,.195,.017,.016,.041,.013,0xc37861)
-   const x=s*(id===2?.074:.079),h=[.023,.024,.021,.029,.019,.025][id]
-   eye.oval(x,0,.194,.045,h,.022,0xffefd9)
-   eye.oval(x-.003,.001,.213,.019,h*.92,.009,id===3||id===5?0x4c6866:0x62412d)
-   eye.oval(x-.003,.001,.219,.011,.015,.006,0x241d1c)
-   eye.oval(x-.009,.008,.224,.005,.005,.003,0xffffff)
-   eye.band([[x-s*.044,.001,.205],[x,.004+h,.206],[x+s*.043,.004,.18]],.004,hair)
-   band([[x-s*.048,.272+(s===1&&id===0?.016:0),.203],[x,.288+(s===1&&id===0?.018:0),.195],[x+s*.058,.274,.149]],id===0||id===5?.014:.011,hair)
-   if(id===4||id===5)band([[s*.119,.199,.177],[s*.14,.201,.154],[s*.15,.207,.142]],.003,0xc58867)
-   if(beard)oval(s*.169,.181,.088,.028,.083,.05,hair,-s*.27)
+   const ear=cheek-.005
+   oval(s*ear,.19,-.003,.039,.068,.035,skin,-s*.18)
+   oval(s*(ear+.016),.19,.022,.018,.042,.012,0xc37861)
+   oval(s*(ear+.009),.177,.032,.011,.022,.008,skin)
+   const x=s*gap,z=front(x,level),slant=[.004,.008,.003,-.002,.007,.002][id]
+   eye.oval(x,0,z-.003,.043,h,.022,0xffeee0,s*slant*19)
+   eye.oval(x-.0005,.001,z+.016,.016,h*.95,.007,iris)
+   eye.oval(x-.0005,.001,z+.021,.009,h*.71,.005,0x201c1a)
+   eye.oval(x-.007,.006,z+.025,.0036,.0036,.002,0xffffff)
+   const arc=(offsets,lift=0)=>offsets.map(([dx,dy])=>{
+     const u=x+s*dx,v=level+dy
+     return [u,dy,front(u,v)+lift]
+   })
+   eye.band(arc([[-.041,-.002],[-.015,h*.87],[.009,h],[.027,h*.77],[.045,slant]],.006),.004,shade(hair,.63))
+   eye.band(arc([[-.031,-.008],[0,-h],[.029,-.009],[.046,slant]],.004),.003,shadow)
+   const arch=[.014,.009,.012,.018,.006,.011][id],dy=(id===0&&s===1?.055:id===5?.041:.046)
+   const coords=arc([[-.047,dy+.001],[-.012,dy],[.018,dy+arch*.48],[.055,dy-.011]],.004)
+   brow.band(coords.map(([u,v,f])=>[u,v+level,f]),[.011,.012,.007,.008,.01,.012][id],hair)
+   if(id!==3){
+     const marks=arc([[.015,-.029],[.041,-.021],[.055,-.013]],.001)
+     band(marks.map(([u,v,f])=>[u,v+level,f]),.0024,shadow)
+   }
+   if(beard)oval(s*.183,.176,.079,.023,.079,.049,hair,-s*.27)
+   if(id===4||id===2||id===5){
+     const u=smile*s
+     band([[u,.135,front(u,.135)],[u*1.13,.122,front(u*1.13,.122)],[u*1.13,.108,front(u*1.13,.108)]],.0025,shadow)
+   }
  }
- eye.finish()
- const nose=[.039,.041,.031,.032,.036,.035][id]
- oval(0,.204,.205,.026,.057,.024,skin,0,-.24)
- oval(0,.17,.23,nose,.031,id===2?.051:.038,0xe29a73)
- for(const s of [-1,1])oval(.022*s,.155,.245,.009,.004,.007,0x985442)
- const smile=[.083,.081,.099,.063,.095,.073][id],z=beard?.226:.211
- if(beard)oval(0,.101,.21,.091,.044,.017,0xd9906b)
- const lip=[[ -smile,.116,z-.02],[-smile*.56,.097,z],[0,.092,z+.004],[smile*.63,.099,z],[smile,.121,z-.02]]
- band(lip,.008,0x6a342a)
- if(id===2||id===4){
-   oval(0,.103,z-.001,.068,.018,.011,0x753a2c,.02)
-   oval(0,.11,z+.005,.055,.009,.008,0xfff0da,.015)
+ eye.finish();brow.finish()
+ const nose=[.04,.042,.028,.029,.041,.034][id]
+ form([[.146,.006,.014,depth+.019],[.158,nose,.032,depth+.022],
+  [.177,nose,.02+tip*.29,depth+tip*.46],[.21,.021,.024,depth+tip*.21],[level+.031,.018,.018,depth-.011]],skin)
+ oval(0,.172,depth+tip-.019,nose*.85,.024,.024,shade(skin,.96))
+ for(const s of [-1,1]){
+   oval(s*nose*.77,.162,depth+.019,.015,.013,.021,shade(skin,.96))
+   oval(s*nose*.69,.154,depth+.034,.008,.004,.006,0x834333)
  }
+ const grin=[.015,.024,.028,.014,.034,.019][id]
+ const corners=[[-smile,grin,-.023],[-smile*.55,.003,-.003],[0,0,.001],[smile*.58,.004,-.003],[smile,grin+(id===5?.011:0),-.023]]
+ lip.band(corners,.006,0x642e26)
+ lip.band([[-.036,-.006,-.001],[0,-.009,.001],[.036,-.006,-.001]],.005,0xbc705d)
+ if([1,2,4,5].includes(id)){
+   lip.oval(0,.009,.001,smile*.79,grin*.54,.008,0x71352c,.02)
+   lip.oval(0,.013,.006,smile*.68,grin*.27,.007,0xfff0da,.021)
+ }
+ lip.finish()
  if(beard)for(const s of [-1,1]){
-   oval(s*.049,.135,.221,.059,.02,.02,hair,-s*.23)
-   oval(s*.095,.114,.204,.02,.035,.021,hair,s*.3)
+   oval(s*.045,.135,.219,.053,.014,.019,hair,-s*.17)
+   oval(s*.088,.117,.198,.016,.027,.02,hair,s*.29)
+   for(let i=0;i<6;i++)oval(s*(.012+i*.014),.135-i*.002,.234-i*.002,.009,.014,.006,shade(hair,.8+.5*sin(i)**2),-s*.4)
  }
- // Different hairlines, side parts, curls and hats survive the chase camera.
- oval(0,.344,-.048,.218,.173,.206,hair)
- oval(0,.257,-.117,.197,.167,.122,hair)
+ const crop=[.012,.027,.026,.008,.006,.022][id],side=id===0||id===4?0x675955:hair
+ oval(0,.344,-.048,temple+.007,.155+crop,.209,hair)
+ oval(0,.253,-.121,.192,.157,.117,hair)
  for(const s of [-1,1]){
-   oval(s*.18,.309,-.009,.033,.091,.116,hair)
-   if(id===0||id===4)oval(s*.192,.295,.052,.016,.056,.055,0x74645b)
+   oval(s*(temple-.015),.311,-.026,.028,.092,.129,side)
+   oval(s*(temple-.01),.266,.034,.016,.051,.041,side,s*.14)
  }
+ let hat
  if(id===2){
-   for(let i=0;i<17;i++){
-     const a=i*PI*2/17
-     oval(.187*sin(a),.351-.082*(1-cos(a))+.012*sin(9*a),.174*cos(a),.04,.037,.039,i%3?hair:0x804728)
+   for(let i=0;i<54;i++){
+     const a=i*2.399,r=Math.sqrt(i/54),u=.207*r*sin(a),v=.19*r*cos(a)
+     const y=.494-.126*r*r+.024*sin(14*a)-.12*Math.max(0,-v/.19)
+     const curl=shade(hair,.73+.56*cos(a*7)**2)
+     oval(u,y,v,.042,.041,.045,curl)
+     band([[u-.031,y,v+.034],[u,y+.036,v+.029],[u+.034,y+.014,v+.031],[u+.01,y-.009,v+.045]],.009,shade(curl,1.27))
    }
-   form([[.322,.224,.231],[.35,.244,.248],[.483,.219,.22],[.512,.197,.2],[.516,.002,.002]],0x20282a)
-   form([[.286,.303,.308],[.304,.302,.309],[.37,.234,.239],[.376,.223,.227]],0x2d3536)
-   form([[.373,.238,.243],[.39,.237,.239]],0x4a5150)
-   oval(0,.431,.234,.045,.04,.008,wool)
-   oval(0,.431,.241,.031,.029,.006,0x335559)
+   hat=group(head)
+   const cap=sculpt(hat)
+   cap.form([[.322,.239,.242],[.368,.254,.253],[.526,.229,.226],[.558,.195,.203],[.56,.002,.002]],0x20282a)
+   cap.form([[.286,.303,.308],[.304,.302,.309],[.37,.253,.255],[.376,.223,.227]],0x2d3536)
+   cap.form([[.373,.256,.256],[.39,.254,.254]],0x46514f)
+   cap.finish();hat.visible=false
  }else{
-   const sweep=[.04,-.26,0,.29,-.06,.39][id]
-   for(let j=-4;j<=4;j++){
-     const x=j*.039,u=Math.abs(j)/4
-     oval(x,.424-.042*u+(id===3?.031:0)+.017*sin(11*j+id),.131-.07*u*u,
-        .066,.062+(id===5?.028:0),.079,hair,sweep-.32*j/4)
+   // Locks follow a parting, with shorter receding temples on the two brothers.
+   const fringe=[.398,.352,0,.417,.381,.327][id],sweep=[.018,.046,0,-.04,.014,.078][id]
+   // Scalp cap below the locks also covers the temples in side view.
+   for(let i=0;i<18;i++){
+     const a=PI*2*i/18,u=sin(a)
+     const h=fringe+.026-.08*(1-cos(a))
+     oval(.153*u,h,.144*cos(a)-.018,.059,.055,.066,hair)
    }
-   if(id===5||id===1)oval(-.058,.384,.168,.139,.054,.054,hair,.32)
+   oval(0,.411,-.006,.173,.091,.171,hair)
+   for(let j=-13;j<=13;j++){
+     const u=j/13,x=.162*u,y=fringe+.021*u*u+.01*sin(j*3.1+id)+(id===5?.033*sin(u*4+.35)+.013*sin(j*1.52):id===1?.018*sin(u*6):.016*cos(u*3.8)),z=front(x,y)
+     const lock=shade(hair,.8+.43*sin(j*1.73)**2)
+     const a=[x,y,z-.012],b=[x*.85+sweep*(.49+.08*cos(j)),.427+crop-.041*u*u+.009*sin(j*6.8),.15-.07*u*u],c=[x*.61+sweep*.76,.482+crop-.048*u*u,.024]
+     band([a,b,c],.023,lock)
+     band([[x,y+.004,z+.009],[b[0],b[1]+.011,b[2]+.012],[c[0],c[1]+.016,c[2]]],.0035,shade(lock,1.11))
+   }
    if(id===0){
      for(const s of [-1,1]){
        oval(s*.09,.449,.201,.081,.051,.015,ink,s*.09)
@@ -143,13 +217,13 @@ function face(body,id){
    }
  }
  finish()
- return {head,eyes}
+ return {head,eyes,mouth,brows,hat}
 }
 export function makeActor(scene,id){
  const [skin,,shirt,pants,w,d,height]=look[id]
  const root=group(scene),body=group(root),feet=[],hands=[],knees=[]
  root.scale.setScalar(height)
- const {head,eyes}=face(body,id)
+ const {head,eyes,brows,mouth,hat}=face(body,id)
  const {oval,band,form,finish}=sculpt(body)
  const jacket=id===1||id===4
  form([[.746,.13,.106],[.81,w*.86,d*.86],[.938,w*.85,d*.82]],pants)
@@ -235,7 +309,7 @@ export function makeActor(scene,id){
    }
    sleeve.finish()
  }
- root.userData={feet,hands,body,knees,head,eyes,id}
+ root.userData={feet,hands,body,knees,head,eyes,brows,mouth,hat,id}
  return root
 }
 
@@ -244,7 +318,7 @@ export function makeActor(scene,id){
 export function swimmer(parent,id){
  const [skin,,shirt,,w,d,height]=look[id]
  const root=group(parent),body=group(root),arms=[],legs=[]
- const {head,eyes}=face(body,id)
+ const {head,eyes,brows,mouth,hat}=face(body,id)
  root.scale.setScalar(height*.91)
  body.position.y=-1.03
  const suit=[0xe0a627,0xd64431,0xb87149,0x68bbd6,0x1c655a,0x1c4166][id]

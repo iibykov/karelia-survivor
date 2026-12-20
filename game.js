@@ -2,7 +2,8 @@ import {olympiad} from './olympiad.js'
 import {Skipping,skippingScene} from './skipping.js'
 import {Tournament} from './tournament.js'
 import {makeActor} from './actors.js'
-import {routine,recollect,traits} from './camp.js'
+import {conversation} from './conversation.js'
+import {routine,recollect,traits,campWalk,schedule,jobName,banter} from './camp.js'
 import {paddleGame,paddleTick,paddleScene} from './paddle.js'
 import {suspension,chain,safeLoad} from './adventures.js'
 import {fishingScene} from './boat.js'
@@ -350,37 +351,75 @@ const fireLight=new T.PointLight(0xff9439,13,10);fireLight.position.set(0,Y+1.6,
 const torch=new T.SpotLight(0xffe6be,0,14,.62,.81,1.55)
 scene.add(torch,torch.target)
 const lamp=new T.PointLight(0xffde9f,10,12);lamp.position.set(.5,Y+2,6.8);scene.add(lamp)
-function human(id){
- const root=makeActor(scene,id),{hands}=root.userData
- const tool=group(hands[1])
+function equipment(id){
+ const tool=new T.Group()
  if(id===0){
    bar([0,-.52,0],[0,-.88,0],.033,0x563925)
    cy(0,-1.04,0,.214,.07,0x232e32,14,1.14,pi/2)
    blob(.04,-1.04,.05,.078,.152,.036,0xe29b55)
+ }else if(id===1){
+   bar([0,-.35,0],[0,-1.94,.035],.015,0x3e4945)
+   cy(0,-.72,.05,.075,.08,0xb9813f,12,1,pi/2)
+   bar([0,-1.94,.035],[0,-.71,.12],.003,cream)
+ }else if(id===2){
+   cy(0,-.61,.12,.099,.156,0xcee0d7,12,1,pi/2)
+   for(let i=0;i<16;i++)blob(.061*sin(i),-.61+.061*cos(i),.197,.025,.025,.025,0x3e3765)
+ }else if(id===3){
+   for(let k of [-1,0,1])cy(0,-.65+k*.076,.106,.051,.77,0x965c35,8,1,0,0,pi/2)
+ }else if(id===5){
+   cy(0,-.66,.111,.111,.29,0x729ba8,12,1,pi/2)
+   cy(0,-.66,.29,.046,.069,cream,12,1,pi/2)
  }else if(id===4){
    cy(0,-.57,.14,.088,.17,cream,12,1,pi/2)
    cy(0,-.57,.23,.076,.018,0x76452c,12,1,pi/2)
  }
- if(id===0||id===4)flush(tool)
+ flush(tool)
+ return tool
+}
+const props=Array.from({length:6},(_,id)=>equipment(id))
+function human(id){
+ const root=makeActor(scene,id),{hands}=root.userData
+ const tool=group(hands[1])
+ tool.add(props[id].clone())
  tool.visible=false
  root.userData.tool=tool;return root
 }
 function animateMan(m,phase,amount,carry=false,sit=false){
  const {feet,knees,hands,body,head,id}=m.userData
  m.userData.tool.visible=false
+ if(m.userData.hat)m.userData.hat.visible=!!(state.aboard||state.rain)
+ phase*=[.91,1,1.12,1.07,.94,1.02][id]
  const blink=(t+id*1.27)%(3.1+id*.25)
  m.userData.eyes.scale.y=blink<.16?max(.08,abs(blink-.08)*12.5):1
  body.rotation.y=sin(phase)*amount*.095
  body.position.y=sit?-.36:abs(sin(phase))*.048*amount
  head.rotation.y=.17*sin(t*1.38+id*3)*(1-amount)
  head.rotation.x=.056*sin(t*1.69+id)
- body.rotation.z=.017*sin(t*1.42+id)
+ body.rotation.z=.017*sin(t*1.42+id)+[.061,.038,.026,.031,.042,.034][id]*amount*sin(phase)
+ head.rotation.z=[.052,.021,-.04,.024,.016,-.025][id]*(1-amount)
+ body.rotation.x=amount*[.072,.05,.11,.08,.03,.075][id]
  for(let i=0;i<2;i++){
   const a=sin(phase+i*pi)*amount
   feet[i].rotation.x=sit?-1.42:a*.62
   knees[i].rotation.x=sit?1.38:Math.max(0,cos(phase+i*pi))*.58*amount
   hands[i].rotation.z=(i?1:-1)*.07;hands[i].rotation.x=carry?-1.35:sit?-.71+.07*sin(t+i):-.55*a-.08+.046*sin(t*2+i+id)
  }
+}
+const closeUp=conversation(renderer)
+let walkCamp=campWalk(),nextChat=9,reply=null,lastPair=-1
+function overhear(){
+ if(!prefs.tease||state.aboard||t<toastEnd||t<nextChat||roadChat||match||hypot(state.x,state.z)>16)return
+ if(reply){
+   notify(crew[reply[0]].name+' · '+reply[1],3.7)
+   reply=null;nextChat=t+21;return
+ }
+ const close=id=>id!==state.player&&hero.position.distanceTo(crew[id].m.position)<6
+ for(let k=1;k<=banter.length;k++){
+   const j=(lastPair+k)%banter.length,[a,b,q,r]=banter[j]
+   if(!close(a)||!close(b)||crew[a].m.position.distanceTo(crew[b].m.position)>5)continue
+   notify(crew[a].name+' · '+q,3.8);reply=[b,r];nextChat=t+4;lastPair=j;return
+ }
+ nextChat=t+1.6
 }
 let hero,friends
 const crew=[
@@ -939,6 +978,7 @@ function portrait(person,angle=null,full=false){
  const part=node=>copy[original.indexOf(node)]
  part(joints.tool).visible=false
  part(joints.eyes).scale.y=1
+ if(joints.hat)part(joints.hat).visible=false
  for(const v of [...joints.feet,...joints.knees])part(v).rotation.set(0,0,0)
  part(joints.head).rotation.set(.012,.065,.028)
  joints.hands.forEach((v,i)=>part(v).rotation.set(-.07,0,(i?1:-1)*.08))
@@ -954,7 +994,7 @@ function portrait(person,angle=null,full=false){
  key.position.set(-2,3,3)
  studio.add(model,new T.HemisphereLight(0xffffff,0xdfd7b6,1.95),key)
  studio.background=new C([0x745a30,0x74433b,0x536445,0x456877,0x477066,0x3a5874][person.id])
- lens.position.set(0,1.67,1.96);lens.lookAt(0,1.598,0)
+ lens.position.set(0,1.67,2.07);lens.lookAt(0,1.619,0)
  if(full){lens.position.set(0,1.39,4.84);lens.lookAt(0,.993,0)}
  const size=angle===null?320:600,rt=new T.WebGLRenderTarget(size,size,{samples:2})
  rt.texture.colorSpace=T.SRGBColorSpace
@@ -1011,7 +1051,7 @@ function title(){
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.8 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 2.0 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -1076,7 +1116,7 @@ function pause(){
  panel('День '+(state.day+1)+' из 7',titles[state.day],'<p>'+help()+'</p><small>'+(state.replay?'Отдельный день. Основное сохранение не изменится.':storage?'Игра сохраняется после каждого задания в этом браузере.':'Хранилище браузера недоступно. Прогресс живёт до закрытия страницы.')+'</small>',[['Продолжить',resume],['Сменить героя',()=>choose(pause,true)],['Поговорить',()=>company(pause)],['Настройки',()=>settings(pause)],['К цели',()=>{resume();navigate()}],['Дневник',()=>journal(pause)],['Открытка',photo],['В начало дня',restartDay],['Главное меню',title]],'pause')
 }
 function resume(){setMode('play');updateHud()}
-function start(save){angling.reset();roadChat=null;match=null;walking=0;scattered=null;state={...save};campTime=0;cast(save.player??prefs.player);camTilt=.26;cameraYaw=state.yaw;chime();checkpoint();resume();notify(state.free?'Свободная прогулка · В паузе есть выбор места и времени.':state.replay?'Отдельный день · Сохранение недели не изменится.':'Ориентир — золотой ромб. '+(touch?'Кнопка «Идти» ведёт к нему.':'Нажми F, чтобы добраться до него.'),5)}
+function start(save){angling.reset();roadChat=null;match=null;walking=0;scattered=null;state={...save};walkCamp=campWalk();nextChat=t+9;reply=null;campTime=0;cast(save.player??prefs.player);camTilt=.26;cameraYaw=state.yaw;chime();checkpoint();resume();notify(state.free?'Свободная прогулка · В паузе есть выбор места и времени.':state.replay?'Отдельный день · Сохранение недели не изменится.':'Ориентир — золотой ромб. '+(touch?'Кнопка «Идти» ведёт к нему.':'Нажми F, чтобы добраться до него.'),5)}
 function checkpoint(){if(!state.free&&!state.replay)write('save',state);stopAuto()}
 function changePosition(p,yaw=state.yaw){state.x=p[0];state.z=p[1];state.yaw=yaw;cameraYaw=yaw}
 let roadChat=null
@@ -1331,6 +1371,10 @@ function picnic(taken=0){
 function exchange(id,text){
  return '<div class="speech"><img src="'+portrait(crew[id])+'" alt=""><div><b>'+crew[id].name+'</b>'+text+'</div></div>'
 }
+function speak(id,caption,heading,html,options){
+ panel(caption,heading,html,options,'chat')
+ closeUp.focus(id,$('#panel').querySelector('.speech:last-of-type')?.textContent||heading)
+}
 function talkTo(friend,leave=resume){
  const id=friend.id,me=state.player
  if(id===me)return leave()
@@ -1342,21 +1386,21 @@ function talkTo(friend,leave=resume){
      state.bonds[id]={day:state.day,me,question,topic:q}
      checkpoint()
      if(id===4)earn('tony')
-     panel('У костра · '+crew[me].name,friend.name,exchange(me,question)+exchange(id,line),
+     speak(id,'У костра · '+crew[me].name,friend.name,exchange(me,question)+exchange(id,line),
        [['А ещё…',again],['До встречи',leave]])
    }
-   return [q,()=>panel('Отвечает '+friend.name,q,exchange(id,answer),
+   return [q,()=>speak(id,'Отвечает '+friend.name,q,exchange(id,answer),
      [[more,()=>result(more,reply)],[other,()=>result(other,alternate)],['К темам',again],['До встречи',leave]])]
  })
- const casual=[['Что берём с собой?',()=>panel('Сборы',friend.name,
+ const casual=[['Что берём с собой?',()=>speak(id,'Сборы',friend.name,
    exchange(id,['Сковородку. Её я понесу сам.','Якорь и спиннинги. Ещё воды набери.','Чистые стаканы. Чай по дороге попьём.','На всякий случай свисток.','Давай я понесу термос.','Перекус и молоко к завтраку.'][id]),[['Спасибо',leave]])]]
  const hello=prefs.tease?greetings[id][me]:'Хорошо здесь. До ближайшей деревни двадцать километров.'
  const memory=recollect(state,id),bond=state.bonds?.[id],yesterday=state.yesterday
- const recall=prefs.tease&&memory?[['Помнишь вчера?',()=>panel('День '+(yesterday.day+1)+' · '+titles[yesterday.day],friend.name,
+ const recall=prefs.tease&&memory?[['Помнишь вчера?',()=>speak(id,'День '+(yesterday.day+1)+' · '+titles[yesterday.day],friend.name,
    exchange(id,memory)+(yesterday.reply?'<small>'+crew[yesterday.reply.id].name+' вчера за ужином · «'+yesterday.reply.text+'»</small>':''),
    [['А ещё…',again],['До встречи',leave]])]]:[]
  const repeat=prefs.tease&&bond?.me===me&&bond.day<state.day?'<small>Вспоминает твой вопрос · «'+bond.question+'»</small>':''
- panel(friend.name+' · '+occupation(friend),'За разговором',exchange(id,hello)+repeat,
+ speak(id,friend.name+' · '+occupation(friend),'За разговором',exchange(id,hello)+repeat,
   [...(prefs.tease?opts:casual),...recall,['До встречи',leave]])
 }
 function occupation(f){
@@ -1365,7 +1409,7 @@ function occupation(f){
  if(at(3,0)&&f.id===2)return 'ждёт у машин'
  if(at(0,1)||at(0,2))return 'несёт сейф'
  if(state.day===3&&state.stage>0&&[0,2,3,5].includes(f.id))return 'на боровине'
- return routine(f.id,campTime,clockHour(),state.day).task
+ return jobName(schedule(f.id,clockHour(),state.day,state.wild))
 }
 function company(leave){
  panel('Вся компания · '+crew[state.player].name,'С кем поговорить?','<small>'+friends.map(f=>f.name+' · '+occupation(f)).join('<br>')+'</small>',
@@ -1567,7 +1611,7 @@ onkeydown=e=>{
    return
  }
  if(e.code==='Escape'){
-  if(['chapters','stroll','journal','choose'].includes(mode)){$('.actions button:last-child').click();return}
+  if(['chapters','stroll','journal','choose','chat'].includes(mode)){$('.actions button:last-child').click();return}
   if(mode==='play')pause()
   else if(['pause','map','minigame'].includes(mode))cancelRound()
   else if(mode==='settings')$('#panel button').click()
@@ -1803,7 +1847,7 @@ function stepScene(){
   }else if(state.evening){
    mx=cos(i*TA/5)*2.65;mz=sin(i*TA/5)*2.65;m.rotation.y=Math.atan2(-mx,-mz)
   }else if(!aboard&&!(at(3,0)&&id===2)&&!(at(6,0)&&id===2)){
-    job=routine(id,campTime,clockHour(),day)
+    job=walkCamp(id,schedule(id,clockHour(),day,state.wild),mode==='play'||intro?dt:0,state)
     mx=job.x;mz=job.z;m.rotation.y=job.yaw
   }else {if(at(6,0)&&id===2){mx=-3.6;mz=5.1}m.rotation.y=Math.atan2(-mx,-mz)}
   m.rotation.x=0;m.position.set(mx,height(mx,mz),mz)
@@ -1825,8 +1869,15 @@ function stepScene(){
     const gesture=sin(campTime*2.7+i)
     hands[1].rotation.x=-1.24+.32*gesture
     hands[1].rotation.z=-.19
-    if(id===0||id===4)tool.visible=true
-    if(id===2||id===3){head.rotation.x=.39;hands[0].rotation.x=-1.12-.2*gesture}
+    const kind={pan:0,fish:1,berries:2,wood:3,tea:4,water:5,table:4,car:1}[job.station]
+    tool.visible=kind!==undefined
+    if(tool.visible&&tool.userData.item!==kind){
+      tool.clear();tool.add(props[kind].clone());tool.userData.item=kind
+    }
+    if(kind===1)hands[1].rotation.x=-1.85+.11*gesture
+    if(kind===4)hands[1].rotation.x=-1.44-.53*max(0,sin(t*1.2))
+    if(kind===3)hands[0].rotation.x=hands[1].rotation.x=-1.13
+    if(kind===2){head.rotation.x=.39;hands[0].rotation.x=-1.12-.2*gesture}
     if(id===1&&gesture>.38)hands[1].rotation.x=-2.38
   }else if(state.evening){
     if(clockHour()>24)head.rotation.x=.28+.13*sin(t+id)
@@ -1954,6 +2005,7 @@ function stepScene(){
  }
  drawSkipping(match?.skip,camera,hero,x,z)
  renderSpinning({m:match?.fish?match:null,hero,friends,boat,tow,state,t,camera,waterMat})
+ if(mode==='chat'){crew[closeUp.speaker].m.visible=false;marker.visible=false}
  forest.update(camera)
  updateBanks(camera)
  sky.position.copy(camera.position)
@@ -1965,12 +2017,12 @@ function tickRound(){
 function run(now){
  // Still panels need only an occasional background frame. The gameplay clock
  // stays separate from the render cap.
- const interval=mode==='title'?1000/30:['play','minigame','photo','drive'].includes(mode)?0:100
+ const interval=mode==='title'||mode==='chat'?1000/30:['play','minigame','photo','drive'].includes(mode)?0:100
  if(mode===lastMode&&now-lastDraw<interval){requestAnimationFrame(run);return}
  lastDraw=now;lastMode=mode
  dt=cl((now-last)/1000,0,.064);last=now;t+=dt
  if(mode==='drive')driveTick()
- if(mode==='play'){move();chatWhileMoving()}
+ if(mode==='play'){move();chatWhileMoving();overhear()}
  if(mode==='play'||mode==='minigame'){
   if(!match?.tour&&!match?.fish)updateHud();if(mode==='minigame'){tickRound()}
   if(prefs.sound&&t>ambient&&mode==='play'){
@@ -1985,7 +2037,7 @@ function run(now){
  }
  stepScene()
  weather.reflect(renderer,camera,state.aboard||land(state.x,state.z)<30,t,prefs.eco)
- renderer.render(scene,camera);requestAnimationFrame(run)
+ renderer.render(scene,camera);if(mode==='chat')closeUp.draw(dt);requestAnimationFrame(run)
 }
 title()
 requestAnimationFrame(run)

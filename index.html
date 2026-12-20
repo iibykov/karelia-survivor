@@ -332,6 +332,15 @@ button:disabled{opacity:.52}
  .cupScores>div{gap:2px}
  .cupScores>div:first-child{font-size:clamp(7px,2.28vw,11px)}
 }
+#veil.chat{justify-content:flex-end;background:linear-gradient(90deg,transparent 30%,#061f1db3);backdrop-filter:none;padding:4vw}
+#veil.chat #panel{width:min(52vw,620px);background:linear-gradient(135deg,#184f47f7,#0b302dfc)}
+.chat .speech{background:#ffffff0b}
+@media(max-width:740px) and (orientation:portrait){
+ #veil.chat{align-items:flex-end;background:linear-gradient(0deg,#06232088,transparent)}
+ #veil.chat #panel{width:100%;max-height:61dvh;padding:18px}
+ .chat #panel .actions button{padding:10px 13px;font-size:14px}
+ .chat #panel h2{font-size:25px;margin:6px 0 12px}
+}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>
