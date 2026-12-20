@@ -138,8 +138,43 @@ function playWeek(id){
  fail('loop')
 }
 
+function testTour(){
+ prefs.easy=false;prefs.sound=false
+ const saved=localStorage.getItem('shal6save')
+ title();rangeMenu()
+ const advance=()=>document.querySelector('.actions button').click()
+ const step=()=>{dt=.033;t+=dt;tickRound()}
+ advance()
+ const g=match.tour
+ for(let rack=0;rack<3;rack++){
+   for(let i=0;i<3;i++){
+     g.press()
+     for(let j=0;j<27;j++)step()
+     const target=g.target(i,g.time+g.flightTime)
+     g.aim(target.x-g.drift,target.y+g.drop)
+     g.release()
+     stepScene()
+     for(let k=0;k<20&&g.shot;k++)step()
+     if(g.hits!==rack*3+i+1)throw Error('range impact')
+   }
+   if(mode!=='range')throw Error('range stage')
+   if(rack<2)advance()
+ }
+ if(g.best!==9||g.ammo!==5||read(personalBest(),0)!==g.score)throw Error('range score')
+ advance()
+ for(let n=0;n<14;n++){
+   const round=match.tour
+   round.aim(-2.2,-.49);round.press();round.release()
+   for(let k=0;k<20&&round.shot;k++)step()
+ }
+ if(mode!=='range'||!document.querySelector('#panel').textContent.includes('Камешки кончились'))throw Error('range ammo')
+ if(localStorage.getItem('shal6save')!==saved)throw Error('range save')
+ title()
+ return g.score
+}
+
 async function main(){
- const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()
+ const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()+'\nwindow.testTour='+testTour.toString()
  const js=require('esbuild').buildSync({stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
  const html=fs.readFileSync('index.html','utf8').replace('/*BUNDLE*/',()=>js.replace(/<\/script/gi,'<\\/script'))
  const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
@@ -151,6 +186,7 @@ async function main(){
    page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
    await page.route('https://game.test/**',r=>r.fulfill({contentType:'text/html',body:html}))
    await page.goto('https://game.test/')
+   console.log('Range: nine centres, record, empty pouch, save isolation',await page.evaluate(()=>window.testTour()))
    for(let id=0;id<6;id++){
      const result=await page.evaluate(id=>window.playWeek(id),id)
      assert.deepEqual(result.visits,[5,8,6,8,6,6,5])

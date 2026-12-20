@@ -1,3 +1,4 @@
+import {Tournament} from './tournament.js'
 import {makeActor} from './actors.js'
 import {routine,recollect,traits} from './camp.js'
 import {suspension,balanceCrew,chain,safeLoad} from './adventures.js'
@@ -466,7 +467,18 @@ flush(waves,false,unlit)
 const cup=group()
 cy(0,0,0,.088,.25,0xf5ebd6,10,1.35);cy(0,.12,0,.116,.042,0x414574);flush(cup)
 const cans=[],sling=group()
-for(let i=0;i<3;i++){cy(0,0,0,.14,.4,[0xbb3726,0xffbf33,0x397c7f][i],10);cy(0,.21,0,.14,.025,0xdedacc,10);cy(0,0,0,.145,.12,cream);let c=flush();c.position.set(6.6+i*1.35,Y+1.6,-2.36);cans.push(c)}
+for(let i=0;i<3;i++){
+ const enamel=[0xe85232,0xffbb29,0x24afad][i]
+ cy(0,0,0,.14,.4,enamel,20)
+ for(const s of [-1,1]){
+   cy(0,s*.199,0,.15,.018,0xdedacc,20)
+   cy(0,s*.096,0,.142,.017,cream,20)
+ }
+ cy(0,0,.14,.079,.014,cream,18,1,pi/2)
+ cy(0,0,.153,.049,.015,red,16,1,pi/2)
+ cy(0,0,.165,.019,.012,cream,14,1,pi/2)
+ const c=flush();c.position.set(6.6+i*1.35,Y+1.6,-2.36);cans.push(c)
+}
 box(8,Y+1.35,-2.36,4.4,.11,.44,0x89583b)
 for(let x of [6.13,9.87])box(x,Y+.68,-2.36,.1,1.36,.12,0x765533)
 flush()
@@ -565,6 +577,7 @@ function towTick(){
  }
 }
 function cancelRound(){
+ if(match?.tour){title();return}
  if(match?.original)state={...match.original}
  match=null;walking=0;resume()
 }
@@ -640,6 +653,7 @@ function setMode(m){
    camera.fov=56;camera.updateProjectionMatrix()
    $('#zoom').value=56;$('#photobar').hidden=true
  }
+ $('#ui').classList.remove('contest')
  $('#ui').classList.toggle('angling',!!match?.fish)
  $('#hoist').hidden=true
  $('#reticle').hidden=!match?.shoot
@@ -778,7 +792,7 @@ function title(){
  let saved=read('save',null),opts=[]
  if(saved&&saved.day<7)opts.push(['Продолжить · '+(saved.day+1)+' день',()=>start(saved)])
  opts.push([saved&&saved.day<7?'Новая поездка':'В лагерь',()=>{if(saved&&saved.day<7)panel('Сначала','Новая поездка?','<p>Текущее сохранение заменится после старта.</p>',[['Начать',intro],['Назад',title]]);else intro()}],['Заезд через Пудож',()=>{let save=read('save',null);if(save&&save.day<7)panel('Сначала','Новая поездка?','<p>Прежнее сохранение заменится после начала недели.</p>',[['Поехали',pudozh],['Назад',title]]);else pudozh()}],['Настройки',()=>settings(title)])
- opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['Свободная рыбалка',weekend],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()])
+ opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['Свободная рыбалка',weekend],['Рогатка',rangeMenu],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()])
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
@@ -937,6 +951,77 @@ function anchor(isRock){
 const pellet=group()
 blob(0,0,0,.052,.052,.052,0xecc775)
 flush(pellet)
+const backstop=group()
+for(let i=0;i<14;i++){
+ box(7.95,Y+.17+i*.196,-2.81,5.13,.19,.09,i%2?0x485c50:0x43584b)
+ for(let s of [-1,1])cy(7.95+s*2.35,Y+.17+i*.196,-2.756,.021,.022,iron,7,1,pi/2)
+}
+for(const x of [5.36,10.54])box(x,Y+1.39,-2.74,.116,2.78,.13,wood)
+box(7.95,Y+2.882,-2.81,5.44,.112,.29,light)
+flush(backstop,true,timberSurface)
+const cables=cans.map(()=>{
+ const wire=new T.Mesh(new T.CylinderGeometry(.008,.008,1,6),new T.MeshStandardMaterial({color:0xc2b692}))
+ scene.add(wire);return wire
+})
+const crossbar=group()
+bar([5.79,Y+2.52,-2.36],[10.12,Y+2.52,-2.36],.041,wood)
+for(const x of [5.79,10.12])bar([x,Y,-2.36],[x,Y+2.57,-2.36],.052,dark)
+flush(crossbar)
+function personalBest(){return prefs.easy?'rangeEasy':'rangeBest'}
+function rangeMenu(){
+ const top=read(personalBest(),0)
+ panel('Рогатка · '+crew[prefs.player].name,'Девять банок',
+   '<p>Три серии по три банки. Сначала стойка, затем подвесы, в финале порывистый ветер. На весь турнир '+(prefs.easy?20:14)+' выстрелов.</p>'+
+   '<p>Удерживай палец или кнопку мыши, веди прицел и отпусти. Высота банки 40 см. Чем сильнее натяжение, тем меньше падение и снос. Бери выше и на ход банки.</p>'+
+   '<small>'+(touch?'': 'Стрелки или WASD — прицел. Удерживай E для натяжения. ')+
+   'За центр и попадания подряд — бонус. Рекорд '+top+' очков.</small>',
+   [['Начать турнир',()=>startTour()],['В меню',title]],'range')
+}
+function startTour(game=new Tournament(prefs.easy)){
+ state={...progress,day:4,stage:0,x:6,z:-1.7,yaw:pi,replay:true,range:true}
+ cast(prefs.player);walking=0
+ match={shoot:true,tour:game,aim:7.95,height:Y+1.6,elevation:0,down:[],flight:0}
+ setMode('minigame')
+ updateHud()
+ $('#tips').hidden=true;$('#touch').hidden=true
+ $('#ui').classList.add('contest')
+ updateTour()
+}
+function updateTour(){
+ const m=match,g=m.tour
+ const dx=aKey('KeyD','ArrowRight')-aKey('KeyA','ArrowLeft')
+ const dy=aKey('KeyW','ArrowUp')-aKey('KeyS','ArrowDown')
+ const event=g.tick(dt,dx,dy)
+ if(event)tone(event==='hit'?1120:176,.2,.11,event==='hit'?521:61)
+ if(event&&(g.complete||!g.ammo)){
+   const more=g.complete&&g.rack<2&&g.ammo>0
+   const best=max(g.score,read(personalBest(),0))
+   write(personalBest(),best)
+   match=null
+   panel('Рогатка · '+g.score+' очков',more?'Стойка пуста!':g.hits===9?'Девять из девяти!':'Камешки кончились',
+     '<p>Сбито '+g.hits+' из 9. Лучшая серия — '+g.best+'. Осталось выстрелов — '+g.ammo+'.</p><p>'+
+     (more?(g.rack===0?'Банки повесили на верёвки. Теперь целься немного впереди.':'Следи за ветром. Снос фиксируется в момент выстрела.'):'Рекорд в этом режиме — '+best+'.')+'</p>',
+     [[more?'Дальше':'Ещё турнир',()=>{if(more){g.rack++;g.resetRack();startTour(g)}else startTour()}],['В меню',title]],'range')
+   return
+ }
+ const shot=g.shot
+ m.aim=7.95+g.x;m.height=Y+1.6+g.y;m.elevation=g.y
+ m.flight=shot?shot.duration-shot.elapsed:0
+ m.travel=shot?.duration;m.drop=shot?.dy;m.drift=shot?.dx
+ $('#day').textContent='Рогатка · '+(g.rack+1)+' / 3 · '+g.score+' очк.'
+ $('#mission').textContent='Банки '+g.hits+'/9 · Выстрелов '+g.ammo
+ $('#hint').textContent=g.note
+ $('#barname').textContent=shot?'В полёте':g.held?'Натяжение '+Math.round(g.force*100)+'%':touch?'Зажми, прицелься и отпусти':'Зажми мышь или E и отпусти'
+ $('#score').textContent='Снос '+(g.drift<0?'← ':'→ ')+Math.round(abs(g.drift)*100)+' см · Вниз '+Math.round(g.drop*100)+' см'
+ $('.track').hidden=false
+ $('.zone').style.left='78%';$('.zone').style.width='22%'
+ $('.hand').style.left=100*g.force+'%'
+}
+function pointTour(e){
+ const g=match.tour,p=new V(),ray=new T.Raycaster()
+ ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)
+ if(ray.ray.intersectPlane(new T.Plane(new V(0,0,1),2.36),p))g.aim(p.x-7.95,p.y-Y-1.6)
+}
 function rangeConditions(m){
  const hits=m.down.filter(Boolean).length
  m.travel=.265+.035*hits
@@ -1205,6 +1290,12 @@ canvas.onpointerdown=e=>{
    }
    return
  }
+ if(match?.tour){
+   if(match.tour.shot||match.tour.held)return
+   canvas.setPointerCapture(e.pointerId)
+   match.pointer=e.pointerId
+   pointTour(e);match.tour.press();return
+ }
  if(match?.shoot){
    const ray=new T.Raycaster(),p=new V()
    ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)
@@ -1212,7 +1303,15 @@ canvas.onpointerdown=e=>{
    return
  }
  if(mode==='play'||mode==='photo'){canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}}
-canvas.onpointermove=e=>{if(!drag)return;cameraYaw-=(e.clientX-drag[0])*.006;camTilt=cl(camTilt+(e.clientY-drag[1])*.004,-.06,1.04);drag=[e.clientX,e.clientY]}
+canvas.onpointerup=e=>{
+ if(match?.tour&&match.pointer===e.pointerId){
+   pointTour(e);match.tour.release();match.pointer=null
+ }
+}
+canvas.onpointercancel=()=>{if(match?.tour){match.pointer=null;match.tour.held=false;match.tour.draw=0}}
+canvas.onpointermove=e=>{
+ if(match?.tour&&match.pointer===e.pointerId){pointTour(e);return}
+ if(!drag)return;cameraYaw-=(e.clientX-drag[0])*.006;camTilt=cl(camTilt+(e.clientY-drag[1])*.004,-.06,1.04);drag=[e.clientX,e.clientY]}
 canvas.onlostpointercapture=()=>drag=null
 $('#tap').onclick=$('#use').onclick=interact
 $('#auto').onclick=()=>{if(mode==='play')navigate()}
@@ -1232,6 +1331,13 @@ onkeydown=e=>{
   if(e.code==='Space'){e.preventDefault();$('#snap').click()}
   return
  }
+ if(match?.tour&&mode==='minigame'){
+   if(e.code==='Escape'){title();return}
+   keys[e.code]=1
+   if(['Space','Enter','KeyE'].includes(e.code)){e.preventDefault();match.tour.press()}
+   return
+ }
+ if(mode==='range'&&e.code==='Escape'){title();return}
  if(mode==='tackle'){if(e.code==='Escape')angling.quit();return}
  if(match?.fish&&mode==='minigame'){
    if(e.code==='Escape')angling.quit()
@@ -1255,8 +1361,8 @@ onkeydown=e=>{
  if(e.code==='KeyP')photo()
  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code))stopAuto()
 }
-onkeyup=e=>{if(journey&&(e.code==='ArrowUp'||e.code==='KeyW'))journey.boost=false;delete keys[e.code];if(match?.fish&&['KeyE','Enter','Space'].includes(e.code))angling.release()}
-onblur=()=>{keys={};angling.clear();resetStick();if(mode==='play')pause()}
+onkeyup=e=>{if(match?.tour&&['Space','Enter','KeyE'].includes(e.code))match.tour.release();if(journey&&(e.code==='ArrowUp'||e.code==='KeyW'))journey.boost=false;delete keys[e.code];if(match?.fish&&['KeyE','Enter','Space'].includes(e.code))angling.release()}
+onblur=()=>{keys={};if(match?.tour){match.tour.held=false;match.tour.draw=0;match.pointer=null}angling.clear();resetStick();if(mode==='play')pause()}
 function nearestFriend(){
  let best=null,limit=2.9
  for(const f of friends){
@@ -1410,11 +1516,29 @@ function stepScene(){
  if(towing)cord.children.forEach((link,i)=>link.position.y=.52-(.24-.19*min(1,match?.pull||0))*sin(i/14*pi))
 
  waves.visible=aboard&&walking>.1&&!at(2,2);waves.position.set(x,.04+.01*cos(t*4),z);waves.rotation.y=state.yaw;waves.scale.z=1+.1*sin(t*6)
- const shots=!!match?.shoot
+ const shots=!!match?.shoot,tour=match?.tour
+ backstop.visible=shots
+ crossbar.visible=!!tour?.rack
+ const rangeZoom=shots?min(1,camera.aspect*1.11):1
+ if(camera.zoom!==rangeZoom){camera.zoom=rangeZoom;camera.updateProjectionMatrix()}
+ cables.forEach(c=>c.visible=false)
  sling.visible=shots
  pellet.visible=shots&&match.flight>0
  cans.forEach((can,i)=>{
    can.visible=day<4||at(4,0)
+   if(tour){
+     const fall=tour.fallen[i],p=fall||tour.target(i)
+     const elapsed=fall?cl(tour.time-fall.time,0,.81):0
+     can.rotation.x=elapsed*9.65;can.rotation.z=p.angle
+     can.position.set(7.95+p.x,Y+max(.17,1.6+p.y+elapsed*1.92-5.3*elapsed*elapsed),-2.36-elapsed*1.09)
+     const c=cables[i]
+     if(tour.rack&&!fall){
+       c.visible=true;c.rotation.z=p.angle;c.scale.y=.74
+       c.position.set(can.position.x-.55*sin(p.angle),can.position.y+.55*cos(p.angle),-2.36)
+     }
+     return
+   }
+   can.rotation.z=0
    const start=shots&&match.down[i]
    const elapsed=start?cl(t-start,0,.81):0
    can.rotation.x=elapsed*9.65
@@ -1424,11 +1548,12 @@ function stepScene(){
    hero.visible=false
    const start=new V(7.95+(match.aim-7.95)*.18,Y+1.61,.77)
    sling.position.copy(start);sling.position.y-=.53
+   sling.rotation.x=tour?.held?-tour.force*.37:0
    if(pellet.visible){
      const u=1-match.flight/match.travel
      pellet.position.copy(start).lerp(new V(match.aim,match.height,-2.36),u)
      pellet.position.x+=match.drift*u*u
-     pellet.position.y+=prefs.easy?.36*sin(u*pi):-match.drop*u*u
+     pellet.position.y+=prefs.easy&&!tour?.36*sin(u*pi):-match.drop*u*u
    }
  }
  cup.visible=at(3,4)&&!!match&&match.phase<4
@@ -1445,6 +1570,7 @@ function stepScene(){
  else safe.position.set(-129,height(-129,-38),-38)
  const hikers=hunt?friends.filter(f=>[0,2,3,5].includes(f.id)):[]
  friends.forEach(({m,id,x:mx,z:mz},i)=>{
+  m.visible=!shots
   let job
   const rank=hikers.findIndex(f=>f.m===m)
   let following=carrying||(hunt&&rank>=0)
@@ -1511,6 +1637,7 @@ function stepScene(){
      })
    }
  }
+ dog.visible=!shots
  const pet=t<petUntil&&!aboard,patrol=routine(6,campTime,clockHour(),day)
  tail.rotation.z=(pet?.92:.51)*sin(t*(pet?15:8))
  const dx=pet?x-1.15*fz:patrol.x,dz=pet?z+1.15*fx:patrol.z
@@ -1598,7 +1725,7 @@ function stepScene(){
    cy=max(cy,height(cx,cz)+1.28)
   }
   if(shots){
-    camera.position.set(7.95,Y+1.98,max(2.6,4.0/camera.aspect-2.36))
+    camera.position.set(7.95,Y+1.98,tour?3.1:2.6)
     camera.lookAt(7.95,Y+1.18,-2.35)
     camera.updateMatrixWorld()
     const aimPoint=new V(match.aim,match.flight?match.height:Y+1.6+match.elevation,-2.36).project(camera)
@@ -1616,7 +1743,7 @@ function stepScene(){
 }
 let last=performance.now(),lastDraw=0,lastMode=''
 function tickRound(){
- if(match.carry)carryTick();else if(match.shoot)shootTick();else if(match.tug)towTick();else if(match.fish)angling.tick(dt,keys);else if(match.balance)balanceTick();else barTick()
+ if(match.tour)updateTour();else if(match.carry)carryTick();else if(match.shoot)shootTick();else if(match.tug)towTick();else if(match.fish)angling.tick(dt,keys);else if(match.balance)balanceTick();else barTick()
 }
 function run(now){
  // Still panels need only an occasional background frame. The gameplay clock
@@ -1628,7 +1755,7 @@ function run(now){
  if(mode==='drive')driveTick()
  if(mode==='play'){move();chatWhileMoving()}
  if(mode==='play'||mode==='minigame'){
-  updateHud();if(mode==='minigame'){tickRound()}
+  if(!match?.tour)updateHud();if(mode==='minigame'){tickRound()}
   if(prefs.sound&&t>ambient&&mode==='play'){
    ambient=t+4+rand()*7
    if(!state.aboard){tone(1900,.18,.012,2610);tone(1840,.2,.012,2240,.21)}
