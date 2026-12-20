@@ -65,14 +65,24 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
    }
    flush(f);return f
  })
+ const reeds=group(gear)
+ for(let i=0;i<320;i++){
+   const x=(i%2?1:-1)*(5+4*sin(73*i)**2+5*cos(31*i)**2),z=5+23*sin(821*i)**2
+   const h=.29+.75*cos(81*i)**2
+   for(let j=0;j<3;j++)bar([x,-.08,z],[x+.28*sin(i+j*2),h*(1-j*.16),z+.23*cos(i+j)],.024,j?0x869547:0x677a33,3)
+   if(i%6===0)cy(x,h,z,.045,.24,0x765034,5)
+ }
+ flush(reeds)
  function update({m,hero,friends,boat,tow,state,t,camera,waterMat}){
    gear.visible=!!m
    if(!m)return
    const phi=m.water.yaw,dir=forward(phi),side=forward(phi+PI/2),start=vec(state.x,0,state.z)
    const pt=(d,l,h)=>start.clone().addScaledVector(dir,d).addScaledVector(side,l).addScaledVector(up,h)
    boat.rotation.y=phi+PI/2
-   tow.position.copy(pt(12,-6.8,.07*sin(2*t)));tow.rotation.y=phi+1.79
+   tow.position.copy(pt(12,camera.aspect<.94?-4:-9.6,.07*sin(2*t)));tow.rotation.y=phi+1.79
    for(const [i,obj] of [boat,tow].entries())waterMat.uniforms.boats.value[i].set(obj.position.x,obj.position.z,sin(obj.rotation.y),cos(obj.rotation.y))
+   reeds.visible=m.site===1
+   reeds.position.copy(start);reeds.rotation.y=phi
    const hooked=['fight','net','landed'].includes(m.phase)
    const flight=m.phase==='flight',charge=m.phase==='charge'
    const yaw=phi+m.aim+(hooked?m.fishSide*.23:0)
@@ -80,17 +90,20 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
    dest.y=flight?m.air:-m.depth
    const others=friends.slice().sort((a,b)=>Number([2,3].includes(b.id))-Number([2,3].includes(a.id)))
    // One angler at each bow. Leave the casting corridor in front of the player clear.
-   const seats=[0,1.93,-1.4,1.92,-1.4,0]
+   const atBow=m.log.bow
+   const seats=[atBow?2.16:0,atBow?0:2.16,-1.4,2.16,-1.4,0]
+   if(atBow)[others[0],others[1]]=[others[1],others[0]]
    const crew=[{m:hero,id:state.player},others[0],others[2],others[1],others[3],others[4]]
    for(let i=0;i<6;i++){
      const {m:person,id}=crew[i],craft=i<3?boat:tow,a=craft.rotation.y
      const {base,parts,line}=tackle[i],c=m.contestants[id]
-     const bow=(i===1||i===3)&&[2,3].includes(id)
+     const bow=i===0?atBow:seats[i]>2
      const sit=bow||i===2||i===4
      const face=i===0?yaw:bow?a-.75:a+[0,.72,1.94,.04,2.24,1.28][i]
      const cast=i?max(0,sin((t+id*3)*.65))**32:charge?m.power:flight?max(0,1-6*m.timer):0
      person.position.copy(craft.position).addScaledVector(forward(a),seats[i])
-     person.position.y+=bow?.27:sit?.08:.2
+     person.position.y+=bow?.22:sit?.08:.2
+     if(bow)person.position.addScaledVector(forward(a-PI/2),.36)
      person.rotation.set(0,face,0)
      animateMan(person,t,0,false,sit)
      const {hands,feet,knees,body}=person.userData
@@ -136,7 +149,7 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
    })
    const near=m.phase==='net',portrait=camera.aspect<.94
    camera.position.copy(near?pt(.02,2.6,3.54):pt(portrait?-5.7:-4.3,portrait?1.32:2.41,portrait?3.5:2.77))
-   camera.lookAt(near?nets.position:pt(3.4,.15,portrait?.58:.93))
+   camera.lookAt(near?nets.position:pt(3.4,atBow?1.45:portrait?.7:.15,portrait?.58:.93))
  }
  return update
 }

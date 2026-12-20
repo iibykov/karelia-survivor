@@ -28,7 +28,7 @@ export function catchSize(pike,r){
  return {name:pike?'Щука':'Окунь',grams:Math.round(g/10)*10}
 }
 export function fishingBook(player){
- return {slot:0,rig:1,brake:.64,stock:[2,2,1,1],board:Array.from({length:6},()=>({n:0,total:0,best:0})),
+ return {slot:0,rig:1,brake:.64,stock:player===3?[3,3,1,1]:[2,2,1,1],board:Array.from({length:6},()=>({n:0,total:0,best:0})),
     owner:player,seconds:0,casts:0,losses:0,records:[],spot:0}
 }
 export function scoreFish(log,id,fish){
@@ -148,7 +148,7 @@ export class Spin {
    }else if(this.phase==='snag'){
      if(this.timer>(this.easy?4:2.5))this.lost('Леска оборвалась на зацепе.')
    }else if(this.phase==='bite'){
-     if(this.timer>(this.easy?2.4:1.13)){this.phase='retrieve';this.say('Промедлил. Продолжай проводку.')}
+     if(this.timer>(this.easy?2.4:this.id===5?1.52:1.13)){this.phase='retrieve';this.say('Промедлил. Продолжай проводку.')}
    }else if(this.phase==='fight'){
      const strong=this.hooked.grams/1000
      const surge=max(0,sin(this.timer*2.13+this.surgeSeed)+.24*sin(this.timer*5.2))**3
