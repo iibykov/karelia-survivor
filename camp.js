@@ -51,6 +51,10 @@ export function recollect(state,id){
 // Paths between activity stations only run across the clearing. Each friend
 // keeps a destination until a new job, conversation or time slot takes over.
 const stations={
+ ...Object.fromEntries(Array.from({length:6},(_,id)=>{
+   const a=id*Math.PI/3+.28
+   return ['seat'+id,[Math.cos(a)*2.12,Math.sin(a)*2.12,Math.atan2(-Math.cos(a),-Math.sin(a)),'болтает у огня']]
+ })),
  pan:[-1.6,1,1.23,'жарит рыбу'], table:[-1.52,5.08,1.42,'накрывает на стол'],
  wood:[4.8,3.21,-1.62,'складывает дрова'], fish:[2.84,-5.95,2.92,'проверяет блёсны'],
  water:[-10.5,-1.8,-1.96,'несёт воду'], berries:[-4,-3.3,1.76,'перебирает ягоды'],
@@ -68,6 +72,7 @@ export const duties=['приготовить рыбу','добыть рыбу','
 export function schedule(id,hour,day,w){
  const order=w?.work[id]
  if(order)return order.job
+ if(w&&(w.time<w.gatherUntil||hour>=20&&hour<23&&w.fire))return 'seat'+id
  if(hour>=23||hour<6)return shifts[id][4]
  const n=hour<10?0:hour<14?1:hour<18?2:3
  return shifts[id][(n+Math.floor(hour*2+id*.3)+day)%4]
@@ -116,3 +121,32 @@ export const banter=[
  [1,5,'Вологда, цепь ещё держишь?','Рука с прошлого года так и осталась.'],
  [3,2,'Слушай, а ты точно с нами в Хуавее не работал?','Судя по тому, сколько я знаю, я там и ночевал.']
 ]
+
+// Fetching water, angling and gathering berries use the same trails as
+// the player. A time skip moves a helper to the matching part of the trip.
+export function fieldTrips(trail,berry){
+ function path(points){
+   let total=0
+   const legs=points.slice(1).map(([x,z],i)=>{
+     const [a,b]=points[i],len=Math.hypot(x-a,z-b)
+     const leg={a,b,x,z,len,from:total}
+     total+=len
+     return leg
+   })
+   return (task,time,id)=>{
+     const u=Math.max(0,Math.min(1,(time-task.start)/(task.end-task.start)))
+     const span=task.job==='water'?.42:.31,back=u>.5
+     const d=total*Math.min(1,(back?1-u:u)/span)
+     const {x,z,a,b,len,from}=legs.find(p=>p.from+p.len>=d)||legs.at(-1)
+     const k=(d-from)/len,yaw=Math.atan2(x-a,z-b)
+     const offset=(id%3-1)*.52
+     return {x:a+(x-a)*k+offset*Math.cos(yaw),z:b+(z-b)*k-offset*Math.sin(yaw),
+       yaw:yaw+(back&&d<total?Math.PI:0),moving:d<total,station:task.job,task:jobName(task.job),returning:back}
+   }
+ }
+ const shore=path(trail),forest=path(berry)
+ return (task,w,id)=>{
+   const travel=task?.job==='water'||task?.job==='fish'?shore:task?.job==='berries'?forest:null
+   return travel&&travel(task,w.time+w.fraction,id)
+ }
+}

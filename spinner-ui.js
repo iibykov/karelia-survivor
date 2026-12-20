@@ -197,7 +197,7 @@ export function fishingUI(api){
       L.stock[L.slot]++;comment=crew[donor].name+' · Только верни. Последняя!';until=4;launch()
    }]
    if(s.fishing&&!s.cup)actions.push(['Сменить место',()=>choosePlace(L)])
-   if(!s.fishing&&L.board[s.player].n)actions.push(['Пора домой',()=>{round=null;api.home()}])
+   if(!s.fishing&&L.board[s.player].n)actions.push([s.wild?'Завершить ловлю':'Пора домой',()=>{round=null;api.home()}])
    actions.push(['Улов',()=>results(null)],['Назад',quit])
    panel(s.cup?'Кубок Mepps · Осталось забросов '+(3-L.casts):water.name+' · '+water.bed,'Коробка со снастями',
      '<div class="baitGrid">'+lures.map((l,i)=>'<button data-bait="'+i+'" class="'+(i===L.slot?'active':'')+'">'+drawing(i,i===L.slot?L.paint:i)+'<b>'+l.name+'</b><span>'+l.type+' · '+l.g+' г</span><em>'+(L.stock[i]?'× '+L.stock[i]:'Одолжить')+'</em></button>').join('')+'</div>'+
@@ -246,7 +246,7 @@ export function fishingUI(api){
  function results(fish,sort='total'){
    const {state:s}=ctx(),L=s.afterFish
    const actions=[]
-   if(!s.fishing&&L.board[s.player].n)actions.push(['Пора домой',()=>{round=null;api.home()}])
+   if(!s.fishing&&L.board[s.player].n)actions.push([s.wild?'Завершить ловлю':'Пора домой',()=>{round=null;api.home()}])
    const finish=s.cup&&L.casts>=3
    if(finish)actions.push(['Завершить зачёт',()=>api.finishSport(round)])
    else{

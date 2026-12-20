@@ -24,7 +24,7 @@ export function conversation(renderer){
    const {sin,cos}=Math
    const t=elapsed+=dt,speak=t<span?Math.abs(sin(t*(11+id*.53))*cos(t*3)):0
    const nod=Math.sin(t*2.7+id)
-   mouth.scale.set(1-.22*speak,1+speak*.82,1)
+   mouth.scale.set(1-.09*speak,1+speak*.38,1)
    mouth.position.y=.098-speak*.009
    brows.position.y=.011*Math.max(0,nod)+speak*.007
    eyes.scale.y=Math.min(1,Math.abs((t+id*.155)%3.8-1)*12+.06)

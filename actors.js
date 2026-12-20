@@ -154,13 +154,13 @@ function face(body,id){
    oval(s*nose*.77,.162,depth+.019,.015,.013,.021,shade(skin,.96))
    oval(s*nose*.69,.154,depth+.034,.008,.004,.006,0x834333)
  }
- const grin=[.015,.024,.028,.014,.034,.019][id]
+ const grin=[.015,.022,.022,.014,.028,.019][id]
  const corners=[[-smile,grin,-.023],[-smile*.55,.003,-.003],[0,0,.001],[smile*.58,.004,-.003],[smile,grin+(id===5?.011:0),-.023]]
- lip.band(corners,.006,0x642e26)
+ lip.band(corners,.005,0x743c32)
  lip.band([[-.036,-.006,-.001],[0,-.009,.001],[.036,-.006,-.001]],.005,0xbc705d)
  if([1,2,4,5].includes(id)){
    lip.oval(0,.009,.001,smile*.79,grin*.54,.008,0x71352c,.02)
-   lip.oval(0,.013,.006,smile*.68,grin*.27,.007,0xfff0da,.021)
+   lip.oval(0,.013,.006,smile*.655,grin*.245,.007,0xfff0da,.021)
  }
  lip.finish()
  if(beard)for(const s of [-1,1]){

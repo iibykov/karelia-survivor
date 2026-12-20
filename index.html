@@ -341,6 +341,62 @@ button:disabled{opacity:.52}
  .chat #panel .actions button{padding:10px 13px;font-size:14px}
  .chat #panel h2{font-size:25px;margin:6px 0 12px}
 }
+#veil.wild #panel{width:min(610px,100%);background:linear-gradient(145deg,#164a42fa,#0b302dfc);padding:clamp(16px,3vw,30px)}
+.wild #panel small{max-width:none;line-height:1.45;margin:7px 0}
+.wild .actions{gap:7px;margin-top:16px}
+.wild .actions button,.chat .actions button{font-size:15px;padding:11px 16px}
+.wildCover,.outing{border-radius:13px;background:#ffdd9812;padding:14px;line-height:1.44;margin:14px 0}
+.wildCover{display:flex;gap:15px;align-items:center}
+.wildCover img{width:24%;border-radius:50%}
+.wildCover b,.log b,.outing b,.wildTotals{color:#ffdc95}
+.supplies,.routes,.recipes,.memories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+.supplies div,.memories>div{background:#ffffff0a;border-radius:9px;padding:9px 13px;font-size:15px}
+.supplies b{color:#ffd67d;float:right}
+.log p,#panel .log p{font-size:14px;border-top:1px solid #ffffff20;margin:6px 0;padding-top:6px}
+.wildTotals{margin:18px 0 8px}
+.memories>*,.routes button,.recipes button{font-size:14px;text-align:left;padding:10px 12px;line-height:1.3}
+.routes .sel,.memories .found{background:#ecd48522;border:1px solid #ffcc77}
+.routes button i,.memories i{font-size:13px;font-style:normal;float:right;color:#ffd88c}
+.memories>*{display:flex;align-items:center;gap:10px}
+.memories img{border-radius:50%;width:46px}
+.memories.crewList{grid-template-columns:1fr}
+.crewList i{margin-left:auto;font-size:25px}
+.wild #panel .memories small,.wild #panel .recipes small{margin:3px 0 0;font-size:13px;font-weight:450}
+#panel #missing{color:#ffc792;font-size:14px}
+#vitals,.statRow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:12px 0 2px}
+.gauge{font-size:12px;color:#e6f4de;white-space:nowrap;line-height:1.3}
+.gauge b{font-size:12px;color:#fff4cd}
+.gauge i{display:block;border-radius:5px;height:5px;margin-top:4px;background:linear-gradient(90deg,#97d5ad var(--v),#ffffff26 var(--v))}
+.gauge.low{color:#ffb776}.low i{background:linear-gradient(90deg,#ff9e61 var(--v),#ffffff26 var(--v))}
+#ui.freeWorld #agenda{width:430px;max-width:49vw}
+#ui.freeWorld #nav button#pack{color:#ffda8b}
+#ui.freeWorld #aim{top:26%}
+@media(max-width:850px){
+ #ui.freeWorld #agenda{width:calc(100% - 14px);max-width:calc(100% - 14px);left:7px;top:7px;font-size:12px;padding:9px 12px}
+ #ui.freeWorld #nav{top:124px;right:7px}
+ #ui.freeWorld #nav button{font-size:12px;padding:7px 9px}
+ #ui.freeWorld #aim{top:180px}
+ #vitals,.statRow{gap:8px;margin-top:7px}
+ .gauge,.gauge b{font-size:10px}
+ .wild #panel .actions button{font-size:14px;padding:10px 12px}
+}
+@media(max-width:520px){
+ .gauge b{display:block}
+ #veil.wild{padding:10px}
+ .memories,.recipes{grid-template-columns:1fr}
+ .supplies div,.routes button{font-size:13px;padding:9px}
+ #ui.freeWorld #nav{top:141px}
+ #ui.freeWorld #aim{top:200px}
+ #ui.freeWorld #tips{bottom:134px}
+ #ui.freeWorld #speech{bottom:195px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #ui.freeWorld #agenda{max-width:51%;padding:7px 10px}
+ #ui.freeWorld #nav{top:7px}
+ #ui.freeWorld #nav button{font-size:11px;padding:6px}
+ #ui.freeWorld #aim{top:68px;left:77%}
+ #ui.freeWorld #tips{bottom:20px}
+}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>
@@ -348,8 +404,8 @@ button:disabled{opacity:.52}
 <button id="snap">Снять открытку</button>
 <button id="backphoto" class="secondary">Назад</button></div>
 <canvas id="view"></canvas><div id="ui" hidden>
-<div id="reticle" hidden></div><div id="agenda"><div id="day" class="eyebrow"></div><div id="mission"></div><div id="hint"></div></div>
-<div id="nav"><button id="auto">Идти</button><button id="mapbtn">Карта</button><button id="pause">II</button></div>
+<div id="reticle" hidden></div><div id="agenda"><div id="day" class="eyebrow"></div><div id="mission"></div><div id="hint"></div><div id="vitals" hidden></div></div>
+<div id="nav"><button id="pack" hidden>Рюкзак</button><button id="people" hidden>Компания</button><button id="auto">Идти</button><button id="mapbtn">Карта</button><button id="pause">II</button></div>
 <div id="aim"><span id="arrow">↑</span><span id="dist"></span></div>
 <div id="speech" hidden></div><div id="tips" hidden><button id="use"></button></div><div id="legend"></div>
 <div id="waterTalk" hidden></div>

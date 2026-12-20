@@ -312,8 +312,112 @@ function testOlympiad(){
  return output
 }
 
+function testWild(){
+ const before=localStorage.getItem('shal6save')
+ prefs.player=5;prefs.sound=false
+ const check=(v,why)=>{if(!v)throw Error(why+' '+mode+' '+JSON.stringify([state.x,state.z,state.wild?.mark,life.near()]))}
+ const label=text=>{
+   const b=[...document.querySelectorAll('#panel button')].find(e=>e.textContent.startsWith(text))
+   check(b,'no button '+text+' '+document.querySelector('#panel').textContent);b.click()
+ }
+ const go=k=>{
+   life.map()
+   document.querySelector('[data-way="'+k+'"]').click()
+   let n=0
+   while(auto&&n++<3500){dt=.05;t+=dt;move();life.tick(dt)}
+   check(n<3500&&life.near()===k,'route '+k)
+   stepScene();updateHud()
+   if(mode==='play')interact()
+ }
+ title();label('Свободное выживание');label('Встать')
+ let a=state.wild
+ a.seed=0
+ go('table');label('Укрыть');label('Накрыть')
+ check(a.covered&&a.totals.meals===1&&a.bag.food===0,'meal')
+ life.team();document.querySelector('[data-id="1"]').click()
+ label('Попросить');label('добыть рыбу')
+ life.talk(1);label('Дождаться')
+ check(a.bag.fish===2&&a.bonds[1]===1,'job')
+ life.talk(0);label('Взять с собой')
+ go('fire');label(a.fire?'Подложить':'Разжечь')
+ go('table');label('Приготовить');document.querySelector('[data-dish="0"]').click()
+ check(a.album[0]&&a.bag.food===8,'cooking')
+ label('Дальше')
+ go('car');life.bag();label('Поделить')
+ document.querySelectorAll('#company button').forEach(b=>{for(let k=0;k<3;k++)b.click()})
+ check(a.album[5]&&!a.bag.bar,'picnic')
+ label('Дальше')
+ go('wood')
+ go('mush')
+ const collect=()=>{
+   const find=key=>document.querySelector('.undergrowth '+key+':enabled')
+   for(let j=0;j<3&&mode==='story';j++){
+     document.querySelectorAll('#plots button')[j].click()
+     while(mode==='story'&&find('.leaf'))find('.leaf').click()
+     while(mode==='story'&&(find('.cap')||find('.bluefruit')))(find('.cap')||find('.bluefruit')).click()
+   }
+ }
+ collect();check(a.bag.mush,'mushrooms')
+ life.talk(2);if(a.work[2])label('Дождаться')
+ label('Взять с собой');go('fruit');collect()
+ check(a.album[2]&&a.bag.fruit,'fruit');label('Дальше')
+ go('range');check(match.shoot,'sling');cancelRound()
+ go('pier');label('Набрать')
+ go('fire');label(a.fire?'Подложить':'Разжечь');label('Вскипятить')
+ check(a.bag.water>4,'boil')
+ go('pier');label('Выйти')
+ go('lake1');label('Достать');label('К забросу')
+ check(match.site===1,'spot');angling.quit()
+ go('lake2');label('Искать')
+ go('lake0');label('Достать');label('К забросу')
+ const m=match,fish=a.bag.fish
+ m.strike(m.school[0]);angling.press();angling.release()
+ m.phase='net';m.fishSide=0;angling.press();tickRound()
+ check(mode==='tackle','weigh');label('Завершить ловлю')
+ check(a.bag.fish===fish+1,'fish settlement')
+ interact();label('Достать');angling.quit()
+ check(a.bag.fish===fish+1,'double counted catch')
+ go('sup');check(match.sup,'paddle');stepScene();cancelRound()
+ go('home');check(!state.aboard&&!a.today.raid,'covered food')
+ go('bed');label('Спать');check(a.day===2,'night');label('Проснуться')
+ go('table');label('Снять крышку')
+ go('pier');label('Выйти')
+ resume();life.tick(50);check(a.mess,'crows')
+ pause();label('Главное меню');life.menu();label('Продолжить')
+ a=state.wild
+ check(a.mess&&a.day===2&&state.aboard&&a.album[0]&&a.album[2]&&a.album[5],'continue')
+ life.tick(1200)
+ check(!state.aboard&&a.day===3&&a.power>0,'rescue')
+ // Exercise all six journal entries and cross the one-week boundary.
+ life.talk(3);if(a.work[3])label('Дождаться')
+ label('Взять с собой')
+ go('range')
+ for(let j=0;j<3;j++){
+   shoot(cans[j].position.x-match.drift,Y+1.6+match.drop)
+   for(let step=0;step<40&&match?.flight;step++){t+=.05;tickRound()}
+ }
+ check(a.album[3],'range story');label('Дальше')
+ life.talk(1);if(a.work[1])label('Дождаться')
+ label('Взять с собой');go('pier');label('Выйти');go('lake0');label('Достать');label('К забросу')
+ match.strike(match.school[0]);angling.press();angling.release()
+ match.phase='net';match.fishSide=0;angling.press();tickRound()
+ label('Завершить ловлю')
+ check(a.album[1],'lake story');label('Дальше');go('home')
+ life.talk(4);if(a.work[4])label('Дождаться')
+ label('Взять с собой')
+ life.tick((1201-a.time)/1.65)
+ go('fire');label(a.fire?'Подложить':'Разжечь');label('Посидеть')
+ check(a.album[4]&&document.querySelector('#panel h2').textContent==='Вся компания!','all stories')
+ label('Дальше')
+ for(let i=0;i<5;i++){go('bed');label('Спать');label('Проснуться')}
+ check(a.day===8&&a.journal.length===7,'free play after a week')
+ check(before===localStorage.getItem('shal6save'),'wild save isolation')
+ title()
+ return a.totals
+}
+
 async function main(){
- const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()+'\nwindow.testTour='+testTour.toString()+'\nwindow.testFishing='+testFishing.toString()+'\nwindow.testOlympiad='+testOlympiad.toString()
+ const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()+'\nwindow.testTour='+testTour.toString()+'\nwindow.testFishing='+testFishing.toString()+'\nwindow.testOlympiad='+testOlympiad.toString()+'\nwindow.testWild='+testWild.toString()
  const js=require('esbuild').buildSync({stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
  const html=fs.readFileSync('index.html','utf8').replace('/*BUNDLE*/',()=>js.replace(/<\/script/gi,'<\\/script'))
  const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
@@ -325,6 +429,7 @@ async function main(){
    page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
    await page.route('https://game.test/**',r=>r.fulfill({contentType:'text/html',body:html}))
    await page.goto('https://game.test/')
+   console.log('Free survival: routing, chores, recipes, boat, fishing, rescue, save isolation',await page.evaluate(()=>window.testWild()))
    await page.evaluate(()=>window.testFishing())
    assert.deepEqual(errors,[])
    console.log('Fishing UI: rig, crew, helm, sonar, underwater rendering, leap, rankings, JPEG and save isolation OK')
