@@ -1,3 +1,4 @@
+import {depthAt,habitat,spawnFish,swim,snagType} from './lake.js'
 import {seating,neighbour,lineFrom,contact} from './casting.js'
 // Fishing distances in metres, time in seconds. Bathymetry is illustrative.
 const {sin,cos,hypot,min,max,PI}=Math
@@ -17,11 +18,19 @@ export const waters=[
  {name:'Окно у травы',x:-275,z:-246,yaw:-1.92,bed:'Трава',maxDepth:3.6,wind:-3.3,hint:'Вдоль кромки охотится щука. Проведи №5 над травой.'},
  {name:'Тихий плёс',x:-312,z:-662,yaw:-1.7,bed:'Ил',maxDepth:8,wind:2.7,hint:'Ил. Рыбы мало, ищи её джигом у самого дна.'}
 ]
-export function groundDepth(site,d,a){
- const h=site===0?3.7+1.24*sin(d*.22+a*2)-.73*cos(a*4.2):
-   site===1?2+.66*cos(d*.19)+.41*sin(a*5):5.3+1.04*sin(d*.16)+.68*cos(a*3)
- return h+.18*sin(1.11*d+a*13)
+export const colours=[['Серебро','#d8e6e9'],['Золото','#f7b542'],['Медь','#df7040'],['Чёрный мат','#45505c']]
+export const lines=[['0,12 мм',.78],['0,16 мм',1],['0,20 мм',1.22]]
+export const prices=[410,490,320,140]
+export function rigName(L){
+ return lures[L.slot].name+(L.slot<2?' · '+colours[L.paint??L.slot][0]:'')
 }
+export function prepare(L){
+ L.paint??=L.slot===1?1:0;L.gauge??=1;L.leader??=0;L.mates??=[]
+ L.position??={x:0,y:0};L.anchored??=true
+ for(const row of L.board){row.cost??=0;row.lost??=0}
+ return L
+}
+export function groundDepth(site,d,a){return depthAt(site,d*sin(a),d*cos(a))}
 export function catchSize(pike,r){
  const v=r(),u=r()
  const g=pike?420+2080*(.12+.88*u)*v**.59:
@@ -29,8 +38,8 @@ export function catchSize(pike,r){
  return {name:pike?'Щука':'Окунь',grams:Math.round(g/10)*10}
 }
 export function fishingBook(player){
- return {slot:0,rig:1,brake:.64,stock:player===3?[3,3,1,1]:[2,2,1,1],board:Array.from({length:6},()=>({n:0,total:0,best:0})),
-    owner:player,seconds:0,casts:0,losses:0,records:[],spot:0}
+ return prepare({slot:0,rig:1,brake:.64,stock:player===3?[3,3,1,1]:[2,2,1,1],board:Array.from({length:6},()=>({n:0,total:0,best:0})),
+    owner:player,seconds:0,casts:0,losses:0,records:[],spot:0})
 }
 export function scoreFish(log,id,fish){
  const line=log.board[id]
@@ -38,26 +47,63 @@ export function scoreFish(log,id,fish){
 }
 export class Spin {
  constructor(log,player,r=Math.random,easy=false){
-   this.log=log;this.id=player;this.r=r;this.easy=easy;this.fish=true
+   this.log=prepare(log);this.id=player;this.r=r;this.easy=easy;this.fish=true
    this.site=log.spot;this.water=waters[this.site]
    this.surgeSeed=r()*3;this.aim=0;this.power=0;this.elapsed=0;this.streak=0;this.depth=0;this.dist=0
    this.contestants=log.board.map((_,id)=>({id,next:9+r()*32,pose:0}))
-   this.station=seating(player,log.bow)
+   this.boat=log.position;this.motor=false;this.driveX=this.driveY=0;this.course=PI/2
+   this.jump=0;this.nextJump=0;this.crank=0;this.spin=0
+   this.station=seating(player,log.bow,log.mates)
    this.log.tangles??=0;this.log.freed??=0
    this.targetRange=23;this.updateLines()
    this.phase='ready';this.tension=0;this.message='';this.bend=0
-   this.school=Array.from({length:[17,14,6][this.site]},(_,i)=>{
-     const d=i===0?13:7+29*r(),a=i===0?0:(r()-.5)*1.95
-     return {d,a,seed:6*r(),target:.23+r()*.65,pike:r()<[.2,.65,.31][this.site],cool:0}
-   })
+   this.school=spawnFish(this.site,r,catchSize)
+ }
+ get strength(){return this.rod.line*lines[this.log.gauge][1]}
+ get bed(){return habitat(this.site,this.boat.x,this.boat.y)}
+ get floor(){return depthAt(this.site,this.boat.x,this.boat.y)}
+ get underwaterActive(){return this.underwater&&['retrieve','snag','bite','fight'].includes(this.phase)&&!this.jump}
+ point(d=this.dist,a=this.bearing){
+   const seat=this.station[0]
+   if(['fight','net'].includes(this.phase))a+=this.fishSide*.35
+   return {x:this.boat.x+seat.x+d*sin(a),y:this.boat.y+seat.y+d*cos(a)}
+ }
+ soundDepth(d){
+   const p=this.point(d,this.aim+this.wind*.015*d/25)
+   return depthAt(this.site,p.x,p.y)
+ }
+ anchor(down){
+   if(this.phase!=='ready')return
+   this.log.anchored=down;this.motor=false;this.driveX=this.driveY=0
+ }
+ helm(){
+   if(this.phase!=='ready')return
+   this.motor=!this.motor;this.course=PI/2;this.log.anchored=false;this.driveX=this.driveY=0
+ }
+ sail(dt,side,gas){
+   if(this.log.anchored)return
+   const b=this.boat,lastX=b.x,lastY=b.y
+   const scale=3.2/max(1,hypot(side,gas))
+   this.driveX+=(side*scale-this.driveX)*min(1,dt*3)
+   this.driveY+=(gas*scale-this.driveY)*min(1,dt*3)
+   if(this.motor&&hypot(this.driveX,this.driveY)>.15){
+     const delta=Math.atan2(-this.driveX,this.driveY)-this.course
+     this.course+=Math.atan2(sin(delta),cos(delta))*min(1,dt*6)
+   }
+   b.x=clamp(b.x+dt*(this.driveX+this.wind*.045),-20,20)
+   b.y=clamp(b.y+dt*(this.driveY+.048),-16,20)
+   if(['retrieve','bite','snag','fight'].includes(this.phase)){
+     const x=this.dist*sin(this.bearing)+lastX-b.x,y=this.dist*cos(this.bearing)+lastY-b.y
+     this.dist=hypot(x,y);this.aim=Math.atan2(x,y)-this.drift
+   }
  }
  updateLines(){
-   if(this.station[0].seat!==(this.log.bow?2.16:0))this.station=seating(this.id,this.log.bow)
+   if(this.station[0].seat!==(this.log.bow?2.16:0)||this.log.mates.some((id,i)=>this.station[i+1].id!==id))this.station=seating(this.id,this.log.bow,this.log.mates)
    this.lines=this.station.map((seat,i)=>i?neighbour(seat,i,this.elapsed):null)
    if(this.phase==='tangle')this.lines[this.knot.index]=this.knot.line
  }
  aimAt(x,y){
-   if(this.phase!=='ready'&&this.phase!=='charge')return
+   if(this.motor||this.phase!=='ready'&&this.phase!=='charge')return
    x-=this.station[0].x;y-=this.station[0].y
    if(y<1)return
    this.targetRange=clamp(hypot(x,y),this.distanceAt(0),this.distanceAt(1))
@@ -91,9 +137,12 @@ export class Spin {
    this.knot=null;this.speed=0;this.bottomTime=0
    this.say('Распутали! Теперь можно мотать.')
  }
- get bait(){return lures[this.log.slot]}
+ get bait(){
+   const {slot,paint}=this.log
+   return slot<2?{...lures[slot],colour:colours[paint][1]}:lures[slot]
+ }
  get rod(){return rigs[this.log.rig]}
- get bottom(){return groundDepth(this.site,this.dist,this.aim)}
+ get bottom(){const p=this.point();return depthAt(this.site,p.x,p.y)}
  get bearing(){return this.aim+this.drift}
  get wind(){return this.water.wind*(this.log.rain?1.65:1)}
  get drift(){return this.wind*.015*(this.dist/25)}
@@ -105,15 +154,18 @@ export class Spin {
  say(msg,duration=2.3){this.message=msg;this.expires=this.elapsed+duration}
  ready(msg){
    this.phase='ready';this.depth=0;this.dist=0;this.power=0;this.tension=0;this.bend=0
-   this.streak++;this.say(msg,3.8)
+   this.targetFish=null;this.jump=0;this.speed=0;this.streak++;this.say(msg,3.8)
  }
  lost(msg){
    this.log.losses++
+   const row=this.log.board[this.id];row.cost+=prices[this.log.slot];row.lost++
+   this.jump=0;this.targetFish=null
    if(--this.log.stock[this.log.slot]<=0){
      this.phase='empty';this.say(msg+' Запас кончился.',6)
    }else this.ready(msg)
  }
  press(){
+   if(this.motor){this.anchor(true);return}
    switch(this.phase){
     case 'ready':this.phase='charge';this.timer=0;this.message='';break
     case 'flight':
@@ -128,14 +180,22 @@ export class Spin {
      break
     case 'bite':
      this.phase='fight';this.timer=0;this.tension=.42;this.slack=0;this.stress=0;this.idle=0
-     this.fishSide=0;this.run=0;this.stamina=1
+     this.fishSide=0;this.run=0;this.stamina=1;this.nextJump=1.2+this.r()*2.2
+     this.cut=this.hooked.name==='Щука'&&!this.log.leader&&this.r()<(this.easy?.04:.17)
      this.say('Есть! Держи натяжение, отпускай на рывке.');break
     case 'snag':
      if(this.timer>.24&&this.timer<(this.easy?2.65:1.3)){this.phase='retrieve';this.depth=max(.1,this.bottom-1.6);this.dist-=1;this.say('Отцепилась!')}
      else if(this.timer>1.3)this.lost('Зацеп. Пришлось оборвать.')
      break
     case 'net':
-     if(Math.abs(this.fishSide)<.48||this.easy)this.phase='landed'
+     if(Math.abs(this.fishSide)<.48||this.easy){
+       this.phase='landed'
+       this.school=this.school.filter(f=>f!==this.targetFish)
+       // A fresh fish can return to this shoal later, even on a long outing.
+       const f=this.targetFish
+       if(f?.homeX!=null)this.school.push({...f,x:f.homeX,y:f.homeY,z:f.level*depthAt(this.site,f.homeX,f.homeY),
+         catch:catchSize(f.pike,this.r),state:'patrol',timer:0,cool:45,seed:6*this.r()})
+     }
      else{this.phase='fight';this.dist=4.8;this.say('Ушла из-под обода. Доводи ещё раз!')}
      break
    }
@@ -147,21 +207,34 @@ export class Spin {
  }
  strike(f){
    this.phase='bite';this.timer=0;f.cool=12
-   this.hooked=catchSize(f.pike,this.r);this.message=''
+   this.targetFish=f;this.hooked=f.catch??catchSize(f.pike,this.r);this.message=''
  }
- tick(dt,hold=false,side=0,lift=false){
+ tick(dt,hold=false,side=0,lift=false,gas=0){
    this.elapsed+=dt;this.updateLines()
+   this.sail(dt,this.motor?side:0,this.motor?gas:0)
+   if(this.motor)side=0
+   this.jump=0
+   if(['retrieve','fight'].includes(this.phase)){
+     this.spin+=dt*(this.phase==='retrieve'?this.speed*14:8)
+     if(hold)this.crank+=dt*10
+   }
+   swim(this,dt)
    if(this.elapsed>this.expires)this.message=''
    const L=this.log,b=this.bait,R=this.rod
    L.seconds+=dt
    this.companion=null
    for(const c of this.contestants){
-     if(c.id===this.id||this.phase==='tangle'&&this.knot.id===c.id)continue
+     if(c.id===this.id||this.motor||this.phase==='tangle'&&this.knot.id===c.id)continue
      c.next-=dt;c.pose=max(0,c.pose-dt)
      if(c.next<=0){
        c.next=(23+this.r()*37)*(c.id===1?.59:1)*(this.site===2?1.85:1)
        c.pose=2.6
-       const fish=catchSize(this.r()<.28,this.r)
+       if(this.r()<(this.site===1?.18:.09)){
+         const row=L.board[c.id]
+         row.lost++;row.cost+=prices[Math.floor(this.r()*4)]
+         continue
+       }
+       const fish=catchSize(this.r()<(this.site===1?.56:.26),this.r)
        scoreFish(L,c.id,fish);this.companion={id:c.id,...fish}
      }
    }
@@ -195,37 +268,29 @@ export class Spin {
      this.dist-=this.speed*dt
      if(this.dist<=1.8){this.ready('Пусто. Смени направление или глубину.');return}
      this.depth=clamp(this.depth+dt*(b.sink-b.rise*this.speed-(lift?1.3:0)),.05,this.bottom)
-     const muddy=this.depth>this.bottom-.08
-     this.bottomTime=muddy&&hold?this.bottomTime+dt:0
-     if(this.bottomTime>(this.site===2?2.8:1.32)){
-       this.phase='snag';this.timer=0;return
-     }
-     if(this.speed<.56)return
-     for(const f of this.school){
-       f.cool-=dt
-       const d=f.d+1.35*sin(.54*this.elapsed+f.seed)
-       const a=f.a+.084*cos(.44*this.elapsed+f.seed)
-       const gap=hypot(this.dist-d,(this.bearing-a)*d)
-       if(f.cool>0||gap>3.1)continue
-       const z=groundDepth(this.site,d,a)*(this.site===2?.86:f.target)
-       const layer=Math.abs(z-this.depth)
-       const pref=f.pike?b.pike:1-b.pike
-       const light=L.rain?.92:L.hour===13?.78:1
-       const habitat=[.78,.74,.34][this.site]
-       const flash=L.rain&&L.slot===1?1.18:L.hour===13&&L.slot===2?1.11:1
-       const chance=light*habitat*flash*(.24+pref*1.38)*max(0,1-gap/3.2)*max(0,1-layer/2.1)
-       const bonus=(this.id===1?1.29:1)*(this.easy?2.6:1)*(1+min(3,this.streak)*.23)
-       if(this.r()<1-Math.exp(-chance*bonus*dt)){this.strike(f);return}
+     const obstacle=snagType(this.site,this.point(),this.depth)
+     this.bottomTime=obstacle&&hold?this.bottomTime+dt:0
+     const wait=obstacle==='коряга'?.095:obstacle==='трава'?.62:this.site===2?2.8:1.32
+     if(this.bottomTime>wait){
+       this.phase='snag';this.snag=obstacle;this.timer=0;return
      }
    }else if(this.phase==='snag'){
      if(this.timer>(this.easy?4:2.5))this.lost('Леска оборвалась на зацепе.')
    }else if(this.phase==='bite'){
-     if(this.timer>(this.easy?2.4:this.id===5?1.52:1.13)){this.phase='retrieve';this.say('Промедлил. Продолжай проводку.')}
+     if(this.timer>(this.easy?2.4:this.id===5?1.52:1.13)){this.phase='retrieve'
+       if(this.targetFish)this.targetFish.cool=.85
+       this.targetFish=null;this.say('Промедлил. Продолжай проводку.')}
    }else if(this.phase==='fight'){
      const strong=this.hooked.grams/1000
      const surge=max(0,sin(this.timer*2.13+this.surgeSeed)+.24*sin(this.timer*5.2))**3
      this.run=surge*this.stamina
-     const drive=(.25+strong*.31+this.run*1.43)*3.25/R.line
+     if(this.cut&&this.timer>1.12){this.lost('Щука срезала приманку. Поставь стальной поводок.');return}
+     if(this.hooked.name==='Щука'&&this.dist>3.6){
+       const age=this.timer-this.nextJump
+       if(age>=0&&age<.82)this.jump=sin(age*PI/.82)
+       if(age>=.82)this.nextJump=this.timer+4+this.r()*3
+     }
+     const drive=(.25+strong*.31+this.run*1.43+this.jump*.56)*3.25/this.strength
      const pull=hold?1:0
      this.fishSide=clamp(this.fishSide+dt*(sin(this.timer*1.67)*.79+side*1.55-this.fishSide*.54),-1,1)
      const drag=L.brake
@@ -235,7 +300,7 @@ export class Spin {
      const speed=pull*R.reel*(1.17-.23*strong*this.stamina)+ (lift?.41:0)
      this.dist=min(65,this.dist+dt*(slip*2.75-speed+.74*this.run))
      this.stamina=max(.22,this.stamina-dt*(.048+.025*pull)/(1+strong*.42))
-     this.depth=min(this.bottom-.1,this.dist*.11)
+     this.depth=this.jump>0?-.74*this.jump:min(this.bottom-.1,this.dist*.086,.78)
      this.idle=hold||lift?0:this.idle+dt
      this.slack=this.tension<.19||this.idle>2.1?this.slack+dt:0
      this.stress=this.tension>1?this.stress+dt:max(0,this.stress-dt*1.6)

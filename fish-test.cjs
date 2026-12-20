@@ -19,7 +19,7 @@ const tick=(sec,wind=false)=>{for(let i=0;i<Math.round(sec*50);i++)m.tick(.02,wi
 m.press();tick(.75);m.release();tick(2)
 assert(m.phase==='retrieve'&&m.depth>0&&m.dist>18)
 m.school=[]
-tick(13);tick(1.6,true);assert.equal(m.phase,'snag')
+tick(13);for(let n=0;n<200&&m.phase==='retrieve';n++)tick(.02,true);assert.equal(m.phase,'snag')
 tick(3);assert.equal(L.stock[0],1)
 m.dist=24;m.strike({pike:false});tick(1.4);assert.equal(m.phase,'retrieve')
 m.dist=28;m.strike({pike:true});m.press();m.hooked.grams=2400
@@ -27,7 +27,9 @@ L.brake=.96;tick(2,true);assert.equal(L.losses,2)
 assert.equal(m.phase,'empty')
 m.dist=24;m.strike({pike:false});m.press();m.hooked.grams=350;tick(6)
 assert.equal(m.phase,'ready')
-scoreFish(L,1,{grams:435});assert.equal(L.board[1].best,435)
+const tally=fishingBook(0)
+scoreFish(tally,1,{grams:435});scoreFish(tally,1,{grams:300})
+assert.deepEqual(tally.board[1],{n:2,total:735,best:435,cost:0,lost:0})
 console.log('Spin: size distribution, casting, bottom contact, bite, break, slack, tally OK')
 
 // A neighbour to the right casting in our direction. The same aim can fall
@@ -84,3 +86,85 @@ aimed.aimAt(-5,21)
 assert(Math.abs(aimed.forecast().player.tx+5)<.001)
 assert(Math.abs(aimed.forecast().player.ty-21)<.001)
 console.log('Casting: seats, wind, range, crossing, slack, untying, break and braking OK')
+
+// New rig options must also be available on a save from before 1.7.
+const old=fishingBook(5)
+for(const field of ['gauge','leader','paint','mates','position','anchored'])delete old[field]
+delete old.board[5].cost
+const boat=new Spin(old,5,random)
+assert.equal(old.board[5].cost,0)
+assert.equal(boat.bed,'rock')
+assert.equal(old.anchored,true)
+const strength=boat.strength
+old.gauge=0
+assert(boat.strength<strength)
+old.gauge=2;old.paint=2;old.mates=[1,4]
+boat.updateLines()
+assert.deepEqual(boat.station.slice(1,3).map(p=>p.id),[1,4])
+assert.equal(new Set(boat.station.map(p=>p.id)).size,6)
+assert(boat.strength>strength)
+assert.equal(boat.bait.colour,moduleData.exports.colours[2][1])
+assert.equal(moduleData.exports.rigName(old),'Mepps №4 · Медь')
+assert(boat.soundDepth(14)<boat.soundDepth(24))
+boat.tick(.05,false,1,false,1)
+assert.deepEqual(boat.boat,{x:0,y:0})
+const scared=boat.school[0]
+Object.assign(scared,{x:0,y:5,z:1})
+boat.helm()
+boat.tick(.05,false,0,false,1)
+assert.equal(scared.state,'flee')
+for(let i=0;i<75;i++)boat.tick(.05,false,0,false,1)
+assert(boat.boat.y>10&&boat.boat.y<13)
+assert.equal(boat.bed,'rock')
+boat.press()
+const anchored={...boat.boat}
+boat.tick(.05)
+assert.deepEqual(boat.boat,anchored)
+assert(!boat.motor&&old.anchored)
+boat.anchor(false)
+boat.tick(.05)
+assert(boat.boat.x>anchored.x)
+boat.helm()
+for(let i=0;i<300;i++)boat.tick(.05,false,-1,false,-1)
+assert.deepEqual(boat.boat,{x:-20,y:-16})
+console.log('Lake: legacy save, depth, seating, rig, fright, engine, bounds, drift and anchor OK')
+
+for(const leader of [0,1]){
+ const log=fishingBook(2)
+ log.leader=leader
+ const spin=new Spin(log,2,()=>.01)
+ const fish=spin.school.find(f=>f.pike)
+ spin.underwater=true
+ spin.dist=19;spin.strike(fish)
+ assert(spin.underwaterActive)
+ spin.press()
+ assert.equal(spin.cut,!leader)
+ spin.nextJump=.15
+ for(let i=0;i<10;i++)spin.tick(.04)
+ assert(spin.jump>0&&!spin.underwaterActive)
+ for(let i=0;i<20;i++)spin.tick(.04)
+ if(!leader){
+   assert.equal(log.losses,1)
+   assert.equal(log.board[2].cost,moduleData.exports.prices[0])
+   assert.equal(spin.phase,'ready')
+ }else{
+   assert.equal(log.losses,0)
+   assert.equal(spin.phase,'fight')
+   assert(spin.underwaterActive)
+   spin.phase='net';spin.fishSide=0;spin.press()
+   assert.equal(spin.phase,'landed')
+   assert(!spin.school.includes(fish))
+ }
+}
+const hunt=new Spin(fishingBook(5),5,()=>0)
+hunt.phase='retrieve';hunt.speed=1;hunt.dist=14;hunt.depth=1.48;hunt.checked=new Set()
+const hunter=hunt.school[0]
+const point=hunt.point()
+Object.assign(hunter,{x:point.x,y:point.y+.55,z:hunt.depth})
+hunt.school=[hunter]
+hunt.tick(.02,true)
+assert.equal(hunter.state,'follow')
+for(let i=0;i<80&&hunt.phase==='retrieve';i++)hunt.tick(.02,true)
+assert.equal(hunt.phase,'bite')
+assert.equal(hunt.hooked,hunter.catch)
+console.log('Fish: active pursuit, hit, leader, jump, loss price and landing OK')

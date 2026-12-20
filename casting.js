@@ -2,11 +2,15 @@
 // y forward. Keep boat seats, forecast, line contacts and 3D in one frame.
 const {sin,cos,min,max,abs,hypot}=Math
 const bowFirst=id=>Number(id===2||id===3)
-export function seating(player,bow){
+export function seating(player,bow,mates=[]){
  const ids=[0,1,2,3,4].map(i=>i===player?5:i).sort((a,b)=>bowFirst(b)-bowFirst(a))
  if(bow)[ids[0],ids[1]]=[ids[1],ids[0]]
  const seats=[bow?2.16:0,bow?0:2.16,-1.4,2.16,-1.4,0]
- return [player,ids[0],ids[2],ids[1],ids[3],ids[4]].map((id,i)=>{
+ const order=[player,ids[0],ids[2],ids[1],ids[3],ids[4]]
+ if(mates.length===2&&new Set([player,...mates]).size===3&&mates.every(id=>ids.includes(id))){
+   order.splice(1,5,...mates,...ids.filter(id=>!mates.includes(id)))
+ }
+ return order.map((id,i)=>{
    const seat=seats[i],offset=seat>2?.36:0,turn=i>=3?.22:0
    return {id,seat,x:(i>=3?10:0)-seat*cos(turn)-offset*sin(turn),
            y:(i>=3?12:0)-seat*sin(turn)+offset*cos(turn)}
