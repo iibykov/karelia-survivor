@@ -117,20 +117,38 @@ function plank(w,h,text,color='#ffdda0'){
  let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace
  return new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
 }
+// Grain follows the length of each wall, including the return at the corner.
+const timberSurface=mat.clone()
+timberSurface.onBeforeCompile=shader=>{
+ shader.vertexShader='varying vec3 plankCoord;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nplankCoord=position;')
+ shader.fragmentShader='varying vec3 plankCoord;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+ #include <color_fragment>
+ float board=floor((plankCoord.y-.2)*5.65);
+ float u=plankCoord.x+plankCoord.z+board*17.64;
+ float v=plankCoord.y+.005*sin(4.*u)+.002*sin(6.7*u+board);
+ float veins=.058*sin(v*273.+.7*sin(u*7.))+.043*sin(v*433.+u*1.1);
+ float w=.93+veins+.13*sin(1.7*u+sin(54.*v))+.04*sin(board*73.);
+ diffuseColor.rgb*=w;
+ `)
+}
 function cabin(x,z,label,b){
  const root=group();root.position.set(x,Y,z);cabins.push(root)
- const timber=b?0x9a5638:0xa27b51
+ const timber=b?0x937453:0xb6a184
  for(let i=0;i<15;i++){
   const h=.29+i*.177,co=new C(timber).multiplyScalar(.73+rand()*.36)
   box(0,h,2.1,5.9,.171,.23,co)
+  if(b)box(0,h,1.976,5.53,.168,.03,red)
   for(const k of [-1,1]){
     box(k*2.83,h,0,.24,.17,4.59,co)
+    if(b)box(k*2.7,h,0,.03,.165,4.11,red)
+    if(i%2===0)box(k*2.83,h,-2.323,.23,.166,.08,co)
     if(i>11)continue
     box(k*1.72,h,-2.1,2.2,.17,.22,co)
   }
   if(i>=12)box(0,h,-2.1,5.85,.17,.22,co)
  }
  for(let i=0;i<10;i++){let w=5.8-i*.57;for(let k of [-1,1])box(0,2.9+i*.14,k*2.11,w,.144,.2,timber)}
+ flush(root,true,timberSurface)
  box(0,.15,0,5.85,.17,4.4,dark)
  for(let i=0;i<21;i++)box(0,.24,2.05-i*.205,5.54,.06,.196,b?red:wood)
  for(const k of [-1,1]){
@@ -148,9 +166,22 @@ function cabin(x,z,label,b){
    box(k*1.98,.65+level*.97,.32,1.3,.23,2.75,wood)
    box(k*1.98,.81+level*.97,.32,1.18,.18,2.55,k===1?0x4d736a:0x5e688b)
    box(k*1.98,.96+level*.97,1.26,1.05,.15,.54,cream)
+   for(let j=0;j<6;j++)box(k*1.98,.923+level*.97,-.91+j*.18,1.2,.051,.18,j%3?0x644943:0xc97443)
+   cy(k*1.98,1+level*.97,.13,.115,1.18,0x456750,10,1,0,0,pi/2)
+   for(const a of [-1,1])cy(k*1.98+.4*a,1+level*.97,.13,.121,.046,dark,10,1,0,0,pi/2)
   }
   obstacle(x+k*2.86,z,.31,4.5);obstacle(x+k*1.77,z-2.1,2.16,.25)
  }
+ // Small attic vent, shelf and enamel mugs.
+ box(0,3.54,-2.24,.71,.44,.035,0x352d23)
+ for(let j=-1;j<=1;j++)box(j*.23,3.54,-2.275,.035,.43,.042,wood)
+ box(0,1.36,1.77,1.93,.076,.4,wood)
+ for(let j=0;j<4;j++){
+   cy(-.68+.34*j,1.51,1.71,.091,.216,cream)
+   cy(-.68+.34*j,1.615,1.71,.097,.022,iron)
+ }
+ box(0,.28,-1.23,1.04,.024,1.3,0x5c6551)
+ for(let j=0;j<8;j++)box(0,.295,-1.78+j*.15,1.04,.01,.036,0xe3ad76)
  obstacle(x,z+2.1,5.8,.2)
  box(0,.1,-2.5,1.75,.21,.69,wood)
  box(-1.85,4.13,.91,.32,1.85,.36,iron);box(-1.85,5.03,.91,.48,.12,.46,iron)
@@ -178,12 +209,18 @@ function vehicle(x,z,color,moving=false){
 }
 vehicle(3,-8,0x252f35);vehicle(10,-6,0xe4ddca)
 for(let f of [-1,1])for(let k of [-1,1]){
- cy(f*2.85,Y+1.3,7.5+k*1.92,.079,2.7,dark)
+ cy(f*2.85,Y+1.3,7.5+k*1.92,.079,2.7,0xbfb8a1)
+ for(let j=0;j<10;j++)cy(f*2.85,Y+j*.245+.06,7.5+k*1.92,.083,.045+.022*sin(j*4),dark)
+ bar([0,Y+3.33,7.5+k*2],[f*3.06,Y+2.41,7.5+k*2.26],.019,cream)
  bar([0,Y+3.33,7.5+k*2],[f*2.9,Y+2.53,7.5+k*2],.058,wood)
 }
 for(let s of [-1,1]){
  box(s*1.53,Y+2.94,7.5,3.24,.079,4.48,0x222e36,0,0,-s*.261)
  box(s*3.08,Y+2.4,7.5,.065,.34,4.48,0x222e36)
+ for(let j=0;j<5;j++){
+   const h=j%2?2.26:2.55
+   bar([s*3.13,Y+h,5.27+j*.89],[s*3.13,Y+4.81-h,6.16+j*.89],.015,cream)
+ }
  box(0,Y+.45,7.5+s*1.13,4.3,.14,.39,wood)
  for(let k of [-1,1]){
   box(k*1.6,Y+.45,7.5+s*.38,.12,.89,.12,wood)
@@ -191,8 +228,29 @@ for(let s of [-1,1]){
  }
 }
 box(0,Y+.89,7.5,4.44,.12,1.34,wood)
-for(let i=0;i<12;i++)for(let j=0;j<4;j++)box(-1.98+i*.36,Y+.957,7+j*.33,.36,.02,.33,(i+j)%2===0?0xcd5f49:cream)
-for(let i=0;i<10;i++)cy(-1.8+rand()*3.5,Y+1,7+rand(),.13,.12,pick([cream,iron,0xffac41]),10)
+for(let i=0;i<40;i++)for(let j=0;j<12;j++)box(-2.145+i*.11,Y+.957,6.895+j*.11,.11,.016,.11,(i+j)%2===0?0xc55346:cream)
+for(let i=0;i<6;i++){
+ const x=(i%3-1)*1.23,z=i<3?7.12:7.89
+ cy(x,Y+.99,z,.197,.056,0xe6e1d5,12,1.18)
+ cy(x,Y+1.02,z,.187,.014,0x786542,12)
+ cy(x+.4,Y+1.05,z,.093,.173,i%2?0x49a8ad:cream,10)
+ cy(x+.4,Y+1.14,z,.095,.012,iron,10)
+}
+cy(.33,Y+1.029,7.49,.288,.101,iron,16,1.09)
+bar([.52,Y+1.05,7.48],[1.04,Y+1.1,7.59],.036,iron)
+for(let j=0;j<14;j++)blob(.33+.19*sin(11*j),Y+1.09,7.49+.15*cos(j*4),.065,.044,.058,j%3?0xebbd68:0xb96042)
+for(let j=0;j<3;j++){
+ const x=-2.38,z=5.85+j*.55
+ cy(x,Y+.32,z,.21,.6,j===2?cream:0x4788ab,10)
+ cy(x,Y+.66,z,.21,.134,0x6da6b6,10,.57)
+ cy(x,Y+.75,z,.081,.099,0x294e89)
+ for(let k=0;k<4;k++)cy(x,Y+.12+k*.14,z,.216,.022,0x9bc3c6,10)
+}
+for(let j=0;j<6;j++){
+ const u=4.8+.51*(j%3),v=2.9+Math.floor(j/3)*.65
+ cy(u,Y+.27,v,.21,.54,0x56412c,9)
+ cy(u,Y+.54,v,.2,.018,light,9)
+}
 for(let i=0;i<4;i++){cy(i*.28-1.97,Y+1.14,7.42,.091,.35,0x387459);cy(i*.28-1.97,Y+1.34,7.42,.04,.16,0x254930)}
 obstacle(0,7.5,4.33,2.48)
 for(let i=0;i<12;i++)blob(1.02*cos(i/6*pi),Y+.16,1.02*sin(i/6*pi),.29,.21,.27,pick([0x62584d,0x887567,0x655f57]))
@@ -219,6 +277,22 @@ for(let i=0;i<210;i++){
  bar([x,y,z],[x+.11,y+.35+rand()*.5,z],.021,0x95a347,4)
 }
 
+// Low ground cover around the tent, huts and the irregular edge of the clearing.
+for(let j=0;j<52;j++){
+ const x=13*cos(j*2.4),z=11*sin(j*2.4)
+ for(let i=0;i<24;i++){
+   const a=j*7+i*2.4,X=x+1.7*sin(i*221),Z=z+1.58*cos(i*68),y=height(X,Z)
+   if(abs(Z+5)<2||abs(Z+1.6)<1.4||Z>4&&abs(X)<10)continue
+   for(let k=0;k<6;k++){
+     const v=a+k*1.05,w=.27+.14*sin(i+k*8),h=y+.17+.12*sin(j+i)
+     const end=[X+w*sin(v),h,Z+w*cos(v)]
+     const mid=[X+w*.6*sin(v),h+.06,Z+w*.6*cos(v)]
+     const side=[mid[0]+.086*cos(v),h,mid[2]-.086*sin(v)]
+     const color=[0x476324,0x577833,0x779642][k%3]
+     tri([X,y,Z],mid,side,color);tri(mid,end,side,color)
+   }
+ }
+}
 flush()
 // The last stretch of the approach road uses the same clearing as the walk.
 const truck=group(),pits=group()
@@ -1288,6 +1362,9 @@ for(const cabin of cabins)for(const k of [-1,1]){
  pane.position.set(1.72*k,1.43,-2.353)
  cabin.add(pane)
 }
+const gnats=group()
+for(let i=0;i<74;i++)blob(3.1*sin(i*4.2),.76+1.61*sin(i*43)**2,3.1*cos(i*1.17),.014,.009,.011,0x201e18)
+flush(gnats,false)
 const smokeMap=document.createElement('canvas')
 smokeMap.width=smokeMap.height=96
 const brush=smokeMap.getContext('2d')
@@ -1470,6 +1547,11 @@ function stepScene(){
    const u=x+sin(a)*3.9,v=z+cos(a)*3.9
    dog.position.set(u,height(u,v)+abs(sin(8*t))*.09,v)
    dog.rotation.y=walking>.1?a:a+pi
+ }
+ gnats.visible=day===3&&n>0&&n<=3&&!prefs.eco
+ if(gnats.visible){
+   gnats.position.set(x+.29*sin(5*t),y+.21*sin(7*t),z+.21*cos(t*4))
+   gnats.rotation.y=t*1.2+.22*sin(t*4)
  }
  bear.visible=at(3,3)&&D(target())<20
  bear.position.set(172,height(172,-285),-285);bear.rotation.y=-.43
