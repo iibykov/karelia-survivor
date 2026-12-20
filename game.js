@@ -1,7 +1,10 @@
+import {olympiad} from './olympiad.js'
+import {Skipping,skippingScene} from './skipping.js'
 import {Tournament} from './tournament.js'
 import {makeActor} from './actors.js'
 import {routine,recollect,traits} from './camp.js'
-import {suspension,balanceCrew,chain,safeLoad} from './adventures.js'
+import {paddleGame,paddleTick,paddleScene} from './paddle.js'
+import {suspension,chain,safeLoad} from './adventures.js'
 import {fishingScene} from './boat.js'
 import {collection,keepsakes,postcard} from './journal.js'
 import {underwater,fishModel,fishLength} from './underwater.js'
@@ -450,12 +453,35 @@ function skiff(c){
 }
 const launch=[-141,-40],boat=skiff(0x457a52),tow=skiff(0x5b8598)
 boat.position.set(...[launch[0],0,launch[1]]);boat.rotation.y=-pi/2
-const board=group();blob(0,.12,0,.71,.18,2.31,cream);box(0,.29,0,.85,.063,2.45,0x409ba5);box(0,.32,1.25,.85,.09,.26,0xffb432);flush(board)
+const board=group()
+blob(0,.12,0,.745,.169,2.38,0xed8f32)
+blob(0,.161,0,.726,.15,2.345,cream)
+blob(0,.227,0,.66,.099,2.145,0x189c9a)
+for(let i=-9;i<=9;i++){
+ const w=.586*sqrt(1-(i/10)**2)
+ box(0,.325-.00058*i*i,i*.193,w*2,.013,.149,i%2?0x187d83:0x20898e)
+}
+for(const k of [-1,1]){
+ bar([k*.17,.274,1.98],[-k*.25,.3,1.67],.023,cream)
+ bar([k*.21,.289,-1.8],[0,.262,-2.085],.037,0xffc25a)
+}
+flush(board)
+const drawPaddle=paddleScene(scene,board)
 const safe=group();box(0,.6,0,1.5,1.18,.85,0x54635c);box(0,.63,-.44,1.34,.97,.07,0x374940);cy(.32,.68,-.52,.11,.09,iron,8,1,pi/2);bar([.31,.67,-.59],[.64,.67,-.59],.036,cream)
 flush(safe)
 const log=group()
 bar([-93,height(-93,-54),-54],[-90,height(-90,-58),-58],.29,0x684a34,8)
 flush(log)
+const extraLogs=[6,11].map(idx=>{
+ const [x,z]=trail[idx],[u,v]=trail[idx-1]
+ const angle=Math.atan2(x-u,z-v)
+ const ends=[-1,1].map(s=>{
+   const a=x+s*cos(angle)*2,b=z-s*sin(angle)*2
+   return [a,height(a,b)+.1,b]
+ })
+ const root=group();bar(...ends,.26,0x684a34,8);flush(root)
+ return root
+})
 const marker=group()
 cy(0,.23,0,.245,.45,0xffbd3b,4,0);cy(0,-.22,0,.245,.45,0xffe6a1,4,0,pi)
 flush(marker,false,unlit)
@@ -499,7 +525,8 @@ const angling=fishingUI({
  anchor:rock=>{if(prefs.sound){anchorAudio?.pause();anchorAudio=new Audio(sounds[rock?0:1]);anchorAudio.play().catch(()=>{})}},
  set:m=>{match=m;walking=0;if(m)setMode('minigame')},
  home:()=>{match=null;interview(()=>next())},
- close:()=>{match=null;if(state.fishing)title();else resume()}
+ finishSport,
+ close:()=>{match=null;if(state.cup)sports.home();else if(state.fishing)title();else resume()}
 })
 function goFish(){
  walking=0
@@ -510,8 +537,54 @@ function weekend(){
  state={...progress,day:1,stage:4,x:w.x,z:w.z,yaw:w.yaw,aboard:true,replay:true,fishing:true,afterFish:fishingBook(prefs.player)}
  cast(prefs.player);cameraYaw=state.yaw;goFish()
 }
+const drawSkipping=skippingScene(scene)
+const sports=olympiad({
+ panel,ctx:()=>({crew,prefs}),face:id=>portrait(crew[id]),read,write,title,
+ reset(){
+   angling.reset();match=null;walking=0;toastEnd=0
+   state={...progress};cast(prefs.player)
+ },
+ begin(event,id){
+   const day={sup:2,skip:2,range:4,safe:0,spin:1,tow:5}[event]
+   const [stage,x,z,yaw]=highlights[day]
+   state={...progress,day,stage,x,z,yaw,replay:true,aboard:[1,2,5].includes(day),cup:event}
+   cast(id);cameraYaw=yaw;camTilt=.29
+   if(event==='sup')supGame()
+   if(event==='safe')hauling()
+   if(event==='tow'){state.stage=2;towGame()}
+   if(event==='range')startTour()
+   if(event==='spin'){
+     state.fishing=true;state.stage=4;state.afterFish=fishingBook(id)
+     changePosition([waters[0].x,waters[0].z],waters[0].yaw);goFish()
+   }
+   if(event==='skip'){
+     state.stage=1;changePosition(beachWater,pi/2)
+     match={skip:new Skipping(prefs.easy),balance:true,held:0,side:0}
+     setMode('minigame');$('#hoist').hidden=false
+     $('#left').textContent='↘ Ниже';$('#right').textContent='Выше ↗'
+     skipTick()
+   }
+ }
+})
+function finishSport(m){chime();sports.finish(m)}
+function skipTick(){
+ const m=match,g=m.skip
+ const event=g.tick(dt,correction(m))
+ if(event==='done'){finishSport(g);return}
+ if(event==='hop')tone(520+g.hops*41,.095,.07,174)
+ if(event==='sink')tone(225,.28,.1,67)
+ const flying=g.phase==='fly'||g.phase==='rest'
+ $('#hoist').textContent=g.phase==='draw'?'Отпусти':touch?'Бросок':'Бросок · E'
+ $('#hoist').disabled=flying
+ $('#barname').textContent=flying?'Отскоков '+g.hops+' · '+g.x.toFixed(1)+' м'+(g.ring?' · В круге!':''):
+   g.stone[0]+' · Угол '+Math.round(g.angle)+'° · Цель '+g.stone[1]+' м'
+ $('#score').textContent='Камень '+(g.throws.length+1)+' / 3 · '+(g.phase==='rest'?'+'+g.gain+' · ':'')+g.points+' очк.'
+ $('.zone').style.left='84%';$('.zone').style.width='16%'
+ $('.hand').style.left=100*g.force+'%'
+ $('#tips').hidden=true
+}
 function hauling(){
- match={balance:true,carry:true,lean:0,vel:0,held:0,side:0,stay:0,lift:0,hike:0,bumps:0,
+ match={balance:true,carry:true,cup:!!state.cup,clock:0,clean:0,cleared:0,rest:0,lean:0,vel:0,held:0,side:0,stay:0,lift:0,hike:0,bumps:0,
     original:{...state},points:[...trail.slice(5,-1),pier],over:false}
  setMode('minigame')
 }
@@ -525,9 +598,15 @@ function carryTick(){
  const a=Math.atan2(p[0]-state.x,p[1]-state.z)
  const turn=sin(a-state.yaw),slope=height(state.x+sin(a),state.z+cos(a))-height(state.x,state.z)
  const stuck=safeLoad(m,dt,correction(m),turn,slope,prefs.easy,state.player===0)
- const toLog=D(trail[8])
- const blocked=toLog<2&&!m.over
- if(blocked&&m.lift>0)m.over=true
+ m.clock+=dt;m.rest=max(0,m.rest-dt)
+ const obstacle=m.cup?[6,8,11][m.cleared]:8
+ const toLog=obstacle===undefined?Infinity:D(trail[obstacle])
+ let blocked=toLog<2&&!m.over
+ if(blocked&&m.lift>0){
+   if(!m.waiting)m.clean++
+   m.cleared++;m.over=!m.cup||m.cleared===3
+   m.waiting=false;blocked=false;tone(441,.12,.06,722)
+ }else if(blocked)m.waiting=true
  state.yaw=smoothAng(state.yaw,a,min(1,dt*4))
  cameraYaw=smoothAng(cameraYaw,a,min(1,dt*2.8))
  walking=stuck||blocked?0:.91
@@ -542,16 +621,27 @@ function carryTick(){
  $('.zone').style.left='13%';$('.zone').style.width='74%';$('.hand').style.left=(50+48*m.lean)+'%'
  $('#tips').hidden=true
  $('#hoist').hidden=m.over||toLog>6
+ if(m.cup){
+   $('#score').textContent='Брёвна '+m.cleared+' / 3 · '+Math.round(D(pier))+' м · '+Math.ceil(max(0,42-m.clock))+' с'
+   $('#hoist').disabled=m.rest>0
+   if(!m.over&&toLog<6&&!blocked&&!m.rest)$('#barname').textContent='Бревно! Поднять сейчас'
+   if(!m.points.length||m.clock>=42){finishSport(m);return}
+ }
  if(!m.points.length){
    match=null;walking=0
    interview(()=>next('На берегу. Осторожно с сапогами!'))
  }
 }
-$('#hoist').onclick=()=>{if(match?.carry)match.lift=1.26}
+function hoist(){
+ if(!match?.carry||match.rest>0)return
+ match.lift=1.26;match.rest=match.cup?1.8:0
+}
+$('#hoist').onclick=hoist
 function towGame(){
- match={balance:true,tug:true,throttle:0,sway:0,turn:0,pull:0,lean:0,vel:0,held:0,side:0,stay:0,original:{...state},
+ match={balance:true,tug:true,cup:!!state.cup,clock:0,strain:0,throttle:0,sway:0,turn:0,pull:0,lean:0,vel:0,held:0,side:0,stay:0,original:{...state},
     buoys:[[-248,-132],[-176,-62],launch],stops:0}
  setMode('minigame')
+ if(match.cup){$('#hoist').hidden=false;$('#hoist').textContent=touch?'Газ':'Газ · E'}
 }
 function towTick(){
  const m=match
@@ -562,7 +652,12 @@ function towTick(){
  state.yaw=smoothAng(state.yaw,angle,min(1,dt*3.6))
  cameraYaw=smoothAng(cameraYaw,angle,min(1,dt*2))
  m.turn=sin(angle-state.yaw)
+ m.clock+=dt
+ m.gas=m.cup&&!!(m.brace||aKey('KeyE','Space','Enter'))
  const stalled=chain(m,dt,force,prefs.easy||state.player===4)
+ if(stalled&&!m.stalled)m.stops++
+ m.stalled=stalled
+ if(m.pull>.62)m.strain+=dt
  walking=m.throttle
  const step=min(distance,dt*15.3*walking)
  state.x+=step*sin(angle)
@@ -573,31 +668,71 @@ function towTick(){
  $('.hand').style.left=(50+48*m.lean)+'%'
  $('#score').textContent='До берега '+Math.round(D(launch))+' м · цепь '+Math.round(100*m.pull)+'% · ← →'
  $('#tips').hidden=true
+ if(m.cup){
+   $('#score').textContent=Math.round(D(launch))+' м · Натяжение '+Math.round(m.pull*100)+'% · '+Math.ceil(max(0,55-m.clock))+' с'
+   if(!stalled)$('#barname').textContent=m.pull>.6?'Сбрось газ!':m.gas?'Держи цепь ровно':'Можно газовать'
+   if(!m.buoys.length||m.clock>=55){finishSport(m);return}
+ }
  if(!m.buoys.length){
    match=null;walking=0
    interview(()=>next('Обе лодки в бухте. Можно причаливать.'))
  }
 }
 function cancelRound(){
+ if(state.cup){sports.home();return}
  if(match?.tour){title();return}
  if(match?.original)state={...match.original}
  match=null;walking=0;resume()
 }
 function supGame(){
- toastEnd=0;match={balance:true,offsets:[0,0,0,0,0,0],falls:0,splash:0,lean:.05,vel:0,stay:0,side:0,held:0}
- setMode('minigame');$('#barname').textContent='Баланс · наклоняйся против крена';$('#speech').hidden=true
+ toastEnd=0;walking=0
+ match=paddleGame(state.player,!!state.cup)
+ setMode('minigame')
+ $('#speech').hidden=true
+ $('#hoist').hidden=false
+ $('#hoist').textContent=touch?'Вцепиться':'Вцепиться · E'
 }
+const splashLines=[
+ ['У меня тут чья-то нога. Хозяин, отзовись!','Прошу освободить винт. Большой Чих Пых запускается!'],
+ ['На лодку мотор ставил. На вас пока не пробовал.','Кто мне в семейники воду набирает?'],
+ ['В Красноярске на такой льдине ещё костёр разводят.','А у нас случайно второго сапа не завалялось?'],
+ ['А если всем лечь, аренду на шесть делим?','Сап один, а кэшбэк каждому?'],
+ ['Извините, это у меня на плече ваша пятка?','Я бы вышел, но, боюсь, всем придётся.'],
+ ['Я же говорил, сначала надо было съесть «Пикник».','Чих, это мой локоть. Не весло.']
+]
 function balanceTick(){
  const m=match
- if(m.splash>0){m.splash-=dt;return}
- balanceCrew(m,dt,correction(m),[state.player,...friends.map(f=>f.id)],prefs.easy)
- if(abs(m.lean)>.87){m.falls++;m.splash=1.05;m.lean=.05;m.vel=0;m.stay=0;tone(175,.31,.16,44);$('#barname').textContent='Плеск! Выравнивай доску'}
- else {m.stay+=dt;$('#barname').textContent=abs(m.lean)>.38?(m.lean>0?'Все левее!':'Все правее!'):'Баланс · держись в зелёной зоне'}
- $('.zone').style.left='26%';$('.zone').style.width='48%';$('.hand').style.left=50+48*m.lean+'%'
- $('#score').textContent='Продержаться ещё '+Math.ceil(9-m.stay)+' с · '+(touch?'Кнопки внизу':'← и →')
+ const event=paddleTick(m,dt,correction(m),m.brace||aKey('KeyE','Space','Enter'),prefs.easy)
+ if(event==='fall')tone(185,.38,.16,39)
+ if(event==='aboard')tone(270+38*m.arrivals,.14,.08,110)
+ if(prefs.tease&&event==='aboard'&&[2,5,6].includes(m.arrivals)){
+   const speaker=m.ids[m.arrivals-1]
+   m.line=crew[speaker].name+' · '+splashLines[speaker][m.falls%2]
+   m.until=m.clock+2.6
+ }
+ if(prefs.tease&&event==='fall'){m.line='Чих · Пересчитайте нас по панамам!';m.until=m.clock+1.6}
+ const talk=$('#waterTalk')
+ talk.hidden=!(m.until>m.clock)
+ if(!talk.hidden)talk.textContent=m.line
+ const number=m.arrivals
+ const duration=m.cup?18:9
+ $('#barname').textContent=m.splash?'Бульк! Вылезаем заново':m.warning?'Волна! Вцепись и сместись '+(m.warning>0?'влево':'вправо'):
+   abs(m.lean)>.39?(m.lean>0?'Все левее!':'Все правее!'):m.bracing?'Держим борт!':m.exhausted?'Дай рукам отдохнуть':number<6?'На доске '+number+' / 6 · '+crew[m.ids[number]].name+' лезет':'Шестеро! Держи баланс'
+ $('.zone').style.left='34%';$('.zone').style.width='32%'
+ $('.hand').style.left=50+48*m.lean+'%'
+ $('#score').textContent=(number===6&&!m.splash?'Ещё '+(max(0,duration-m.stay)).toFixed(1)+' с':'Держимся животом · ← →')+' · Хват '+Math.round(m.grip*100)+'%'
+ $('#hoist').style.background='linear-gradient(90deg,#ffbf61 '+100*m.grip+'%,#a7b9af 0%)'
  $('#tips').hidden=true
- if(m.stay>=9){match=null;story('Все шестеро!',prefs.absurd?'Удержались! Теперь, по правилам судоходства, сап считается паромом. Назначили капитана. Капитан потерял панаму.':'Удержались! Ровно до тех пор, пока кто-то не предложил поменяться местами.')}
+ if(event==='done'||m.cup&&event==='fall'&&m.falls>=2){
+   if(m.cup){finishSport(m);return}
+   match=null;story('Все шестеро!',prefs.absurd?'Девять секунд! Из воды торчали шесть голов и одна пятка. Хозяин пятки пока не установлен.':'Удержались! Ровно до тех пор, пока кто-то не предложил поменяться местами.')
+ }
 }
+$('#hoist').onpointerdown=e=>{
+ if(match?.skip){e.currentTarget.setPointerCapture(e.pointerId);match.skip.press();return}
+ if(match?.sup||match?.tug){e.currentTarget.setPointerCapture(e.pointerId);match.brace=true}
+}
+$('#hoist').onlostpointercapture=()=>{if(match?.skip)match.skip.release();if(match)match.brace=false}
 for(let [s,b] of [[-1,'left'],[1,'right']]){
  const el=$('#'+b);el.onpointerdown=e=>{if(match?.balance){el.setPointerCapture(e.pointerId);match.held=8;match.side=s}}
  el.onlostpointercapture=()=>{if(match?.balance)match.held=.14}
@@ -609,7 +744,7 @@ const titles=['Двести кило до берега','Брякнуло!','О�
 const days=[
  [['Станчек привёз сейф','Всем вместе спустить его к лодкам. Подойди к сейфу.',[-2.8,-3.6],'Поднять сейф'],['Держим ровно','Идите по тропе вместе с Чихом.',[-65,-28],'Понести вместе'],['Поворот к воде','Пронести сейф мимо поворота. Береги сапоги!',pier,'Установить на берегу']],
  [['Завтрак у тента','Заодно взять спиннинги.',stove,'Собрать снасти'],['К лодкам','Тайга знает дорогу.',pier,'Выйти на озеро'],['Якорь вместо эхолота','Проверь дно на подходе к месту ловли.',[-312,-662],'Опустить якорь'],['Ещё немного к северу','Попробуй на месте первого улова.',bay,'Проверить дно'],['На камнях','Выбери спиннинг, блесну и направление.',bay,'Забросить'],['Уха сама не сварится','Вернуться к узкому проходу у лагеря.',launch,'Выйти из лодки']],
- [['Все на озеро','Один сап, желающих шестеро.',pier,'Отчалить'],['Западный пляж','Пройти через залив и повернуть на запад.',beachWater,'Достать сап'],['Места хватит!','Собрать всю компанию на одной доске.',beachWater,'Удержать равновесие'],['Обратно к лагерю','На этот раз в лодке.',launch,'Причалить']],
+ [['Все на озеро','Один сап, желающих шестеро.',pier,'Отчалить'],['Западный пляж','Пройти через залив и повернуть на запад.',beachWater,'Достать сап'],['Места хватит!','Ложимся поперёк сапа. Удержись вшестером 9 секунд. На волне вцепись в борт.',beachWater,'Залезть на сап'],['Обратно к лагерю','На этот раз в лодке.',launch,'Причалить']],
  [['Сладкое кончилось','Найди Ржавого у машин.',[-4,-3.3],'Пойти за черникой'],['Жара и комары','За ягодами по боровине.',[77,-83],'Набрать черники'],['Ещё один стакан','Лес становится гуще. Чих просится домой.',[143,-203],'Собрать ягоды'],['Кто-то пилит дрова?','До ближайшей деревни километров двадцать.',[168,-277],'Прислушаться'],['Все вместе','Не отстаём. Вывести ребят к ручью.',[61,-166],'Помочь Чиху'],['Знакомая тропа','Выйти к повороту на лодки.',[-89,-53],'Свистнуть ребятам']],
  [['Турнир с рогаткой','Найти жестяные банки у бочки.',[6,-1.7],'Прицелиться'],['Грибное место','Проверь, что растёт у туалета.',[-2,-12.7],'Собрать лисички'],['Чистая вода кончилась','Набрать воды у лодок. На кухне её вскипятим.',pier,'Набрать воды'],['Дымовая завеса','Сварить суп, пока все меняются местами.',stove,'Готовить суп']],
  [['Снова на воду','У ребят барахлит мотор.',pier,'Завести Чих Пыха'],['Второй мотор встал','Подойти к голубой лодке.',[-310,-481],'Взяться за цепь'],['Неквалифицированная работа','Везём вторую лодку до поворота. Дальше — вдвоём за цепь.',[-274,-204],'Перехватить цепь'],['Медленно к берегу','Довести обе лодки до стоянки.',launch,'Выгрузиться']],
@@ -655,9 +790,13 @@ function setMode(m){
    camera.fov=56;camera.updateProjectionMatrix()
    $('#zoom').value=56;$('#photobar').hidden=true
  }
+ $('#waterTalk').hidden=true
  $('#ui').classList.remove('contest')
  $('#ui').classList.toggle('angling',!!match?.fish)
- $('#hoist').hidden=true
+ $('#hoist').hidden=true;$('#hoist').style.background='';$('#hoist').disabled=false
+ $('#left').textContent='← Левее';$('#right').textContent='Правее →'
+ $('#hoist').textContent=touch?'Поднять':'Поднять · E'
+ $('#ui').classList.toggle('paddling',!!(match?.sup||match?.skip||match?.cup&&match?.balance))
  $('#reticle').hidden=!match?.shoot
  $('.track').hidden=!!match?.shoot
  mode=m;$('#roads').hidden=m!=='drive';$('#lean').hidden=!(m==='minigame'&&match?.balance);$('#ui').hidden=!['play','minigame'].includes(m);$('#veil').hidden=m==='drive'||m==='photo'||!$('#ui').hidden;$('#veil').className=m
@@ -868,11 +1007,11 @@ function title(){
  let saved=read('save',null),opts=[]
  if(saved&&saved.day<7)opts.push(['Продолжить · '+(saved.day+1)+' день',()=>start(saved)])
  opts.push([saved&&saved.day<7?'Новая поездка':'В лагерь',()=>{if(saved&&saved.day<7)panel('Сначала','Новая поездка?','<p>Текущее сохранение заменится после старта.</p>',[['Начать',intro],['Назад',title]]);else intro()}],['Заезд через Пудож',()=>{let save=read('save',null);if(save&&save.day<7)panel('Сначала','Новая поездка?','<p>Прежнее сохранение заменится после начала недели.</p>',[['Поехали',pudozh],['Назад',title]]);else pudozh()}],['Настройки',()=>settings(title)])
- opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['Свободная рыбалка',weekend],['Рогатка',rangeMenu],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()])
+ opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['Карельская олимпиада',sports.open],['Свободная рыбалка',weekend],['Рогатка',rangeMenu],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()])
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.7 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.8 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -1054,8 +1193,9 @@ function rangeMenu(){
    [['Начать турнир',()=>startTour()],['В меню',title]],'range')
 }
 function startTour(game=new Tournament(prefs.easy)){
- state={...progress,day:4,stage:0,x:6,z:-1.7,yaw:pi,replay:true,range:true}
- cast(prefs.player);walking=0
+ const sport=state.cup==='range',id=sport?state.player:prefs.player
+ state={...progress,day:4,stage:0,x:6,z:-1.7,yaw:pi,replay:true,range:true,cup:sport?'range':null}
+ cast(id);walking=0
  match={shoot:true,tour:game,aim:7.95,height:Y+1.6,elevation:0,down:[],flight:0}
  setMode('minigame')
  updateHud()
@@ -1073,6 +1213,11 @@ function updateTour(){
    const more=g.complete&&g.rack<2&&g.ammo>0
    const best=max(g.score,read(personalBest(),0))
    write(personalBest(),best)
+   if(state.cup){
+     if(more){g.rack++;g.resetRack();startTour(g)}
+     else finishSport(g)
+     return
+   }
    match=null
    panel('Рогатка · '+g.score+' очков',more?'Стойка пуста!':g.hits===9?'Девять из девяти!':'Камешки кончились',
      '<p>Сбито '+g.hits+' из 9. Лучшая серия — '+g.best+'. Осталось выстрелов — '+g.ammo+'.</p><p>'+
@@ -1253,7 +1398,7 @@ function supper(meal,joke){
   [...choices,['Поговорить с ребятами',()=>company(back)],['К хижинам',()=>next()]])
 }
 function interact(){
- if(mode==='minigame'){if(match.carry){match.lift=1.26;return}if(match.shoot){shoot();return}if(match.fish){angling.press();return}if(match.balance){match.side=match.lean>0?-1:1;match.held=.22}else hit();return}
+ if(mode==='minigame'){if(match.carry){hoist();return}if(match.skip){match.skip.press();return}if(match.shoot){shoot();return}if(match.fish){angling.press();return}if(match.sup||match.cup&&match.tug)return;if(match.balance){match.side=match.lean>0?-1:1;match.held=.22}else hit();return}
  if(mode!=='play')return
  if(D(target())>radius()){
   if(nearDog()){earn('dog');petUntil=t+9;notify('Тайга виляет хвостом и идёт за тобой.');tone(190,.16,.12,80);return}
@@ -1408,11 +1553,12 @@ onkeydown=e=>{
   return
  }
  if(match?.tour&&mode==='minigame'){
-   if(e.code==='Escape'){title();return}
+   if(e.code==='Escape'){cancelRound();return}
    keys[e.code]=1
    if(['Space','Enter','KeyE'].includes(e.code)){e.preventDefault();match.tour.press()}
    return
  }
+ if(mode==='sports'&&e.code==='Escape'){$('.actions button:last-child').click();return}
  if(mode==='range'&&e.code==='Escape'){title();return}
  if(mode==='tackle'){if(e.code==='Escape')angling.quit();return}
  if(match?.fish&&mode==='minigame'){
@@ -1437,8 +1583,8 @@ onkeydown=e=>{
  if(e.code==='KeyP')photo()
  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code))stopAuto()
 }
-onkeyup=e=>{if(match?.tour&&['Space','Enter','KeyE'].includes(e.code))match.tour.release();if(journey&&(e.code==='ArrowUp'||e.code==='KeyW'))journey.boost=false;delete keys[e.code];if(match?.fish&&['KeyE','Enter','Space'].includes(e.code))angling.release()}
-onblur=()=>{keys={};if(match?.tour){match.tour.held=false;match.tour.draw=0;match.pointer=null}angling.clear();resetStick();if(mode==='play')pause()}
+onkeyup=e=>{if(match?.skip&&['Space','Enter','KeyE'].includes(e.code))match.skip.release();if(match?.tour&&['Space','Enter','KeyE'].includes(e.code))match.tour.release();if(journey&&(e.code==='ArrowUp'||e.code==='KeyW'))journey.boost=false;delete keys[e.code];if(match?.fish&&['KeyE','Enter','Space'].includes(e.code))angling.release()}
+onblur=()=>{keys={};if(match?.skip?.phase==='draw'){match.skip.phase='ready';match.skip.charge=0}if(match?.balance){match.held=0;match.brace=false}if(match?.tour){match.tour.held=false;match.tour.draw=0;match.pointer=null}angling.clear();resetStick();if(mode==='play')pause()}
 function nearestFriend(){
  let best=null,limit=2.9
  for(const f of friends){
@@ -1458,7 +1604,7 @@ function updateHud(){
  $('#day').textContent+=' · '+crew[state.player].name
  $('#mission').textContent=name;if(!match?.shoot)$('#hint').textContent=desc
  $('#dist').textContent=Math.round(len)+' м'
- $('#agenda').hidden=mode==='minigame'&&!!(match?.fish||match?.tug)
+ $('#agenda').hidden=mode==='minigame'&&!!(match?.fish||match?.tug||match?.sup||match?.skip||match?.cup)
  $('#aim').hidden=state.free||len<radius()||mode==='minigame'
  $('#arrow').style.transform='rotate('+(cameraYaw-Math.atan2(p[0]-state.x,p[1]-state.z))+'rad)'
  $('#speech').hidden=toastEnd<t||mode==='minigame'||at(2,2)
@@ -1562,8 +1708,9 @@ function stepScene(){
  animateMan(hero,stepT,aboard?0:walking,carrying,aboard&&!at(2,2))
  if(aboard){boat.position.set(x,.04+sin(t*2.7)*.07,z);boat.rotation.set(.022*sin(t*2),state.yaw,.03*cos(2*t),'YXZ');hero.position.y=.08+boat.position.y;hero.position.z-=cos(state.yaw)*1.4;hero.position.x-=sin(state.yaw)*1.4}
  else{boat.position.set(launch[0],.065*sin(t*2.4),launch[1]);boat.rotation.set(0,-pi/2,.016*sin(t*2))}
+ boat.visible=!at(2,2)&&!match?.skip
  const towing=day===5&&n>=2&&n<=3
- tow.visible=!at(2,2)
+ tow.visible=!at(2,2)&&!match?.skip
  if(towing){
     const twist=(match?.tug?match.sway*.53:0)
     const a=state.yaw+twist
@@ -1581,14 +1728,11 @@ function stepScene(){
    const craft=i?tow:boat
    v.set(craft.visible?craft.position.x:5000,craft.position.z,sin(craft.rotation.y),cos(craft.rotation.y))
  })
- board.visible=day===2&&aboard
+ board.visible=day===2&&aboard&&!match?.skip
  board.position.set(beachWater[0]-3,sin(t*3)*.07,beachWater[1]);board.rotation.x=match?.balance?-match.lean*.34:0
  board.rotation.z=.035*sin(t*3)
- if(at(2,2)){
-  hero.position.set(board.position.x+(match?.offsets?.[0]??.29),.31+board.position.y,board.position.z+1.61)
-  hero.rotation.y=pi/2;hero.rotation.x=board.rotation.x*.78
-  hero.position.y-=board.rotation.x*1.61
- }else hero.rotation.x=0
+ hero.rotation.x=0
+ if(at(2,2))hero.visible=false
  cord.visible=towing
  if(towing)cord.children.forEach((link,i)=>link.position.y=.52-(.24-.19*min(1,match?.pull||0))*sin(i/14*pi))
 
@@ -1636,7 +1780,8 @@ function stepScene(){
  cup.visible=at(3,4)&&!!match&&match.phase<4
  if(cup.visible){const k=match.phase/4;cup.position.set(61+k*4,height(61,-166)+.4+3*sin(pi*k),-166);cup.rotation.z=k*13}
 
- log.visible=carrying&&!match?.over
+ log.visible=carrying&&(match?.cup?match.cleared<2:!match?.over)
+ extraLogs.forEach((root,i)=>root.visible=!!(match?.carry&&match.cup&&match.cleared<1+i*2))
  const fx=sin(state.yaw),fz=cos(state.yaw)
  safe.rotation.z=0
  if(carrying){
@@ -1647,7 +1792,7 @@ function stepScene(){
  else safe.position.set(-129,height(-129,-38),-38)
  const hikers=hunt?friends.filter(f=>[0,2,3,5].includes(f.id)):[]
  friends.forEach(({m,id,x:mx,z:mz},i)=>{
-  m.visible=!shots
+  m.visible=!shots&&!match?.skip
   let job
   const rank=hikers.findIndex(f=>f.m===m)
   let following=carrying||(hunt&&rank>=0)
@@ -1662,10 +1807,8 @@ function stepScene(){
     mx=job.x;mz=job.z;m.rotation.y=job.yaw
   }else {if(at(6,0)&&id===2){mx=-3.6;mz=5.1}m.rotation.y=Math.atan2(-mx,-mz)}
   m.rotation.x=0;m.position.set(mx,height(mx,mz),mz)
-  if(at(2,2)){
-    const bz=-1.52+i*.63
-    m.position.set(board.position.x+(match?.offsets?.[i+1]??(i%2?.28:-.28)),.31+board.position.y-board.rotation.x*bz,board.position.z+bz);m.rotation.set(board.rotation.x*.78,pi/2,0)
-  }else m.rotation.z=0
+  m.rotation.z=0
+  if(at(2,2))m.visible=false
   if(aboard&&!at(2,2)){
     const own=i===1||i===4,craft=own?boat:tow,a=craft.rotation.y
     const seat=own?(i===1?1.32:0):(i===0?1.32:i===2?0:-1.4)
@@ -1690,15 +1833,7 @@ function stepScene(){
     else if(Math.floor(t/3)%5===i)hands[0].rotation.x=-1.45+.32*sin(t*4)
   }
  })
- if(at(2,2)){
-   const fall=match?.splash>0?sin(pi*match.splash/1.05):0
-   crew.forEach(({m},i)=>{
-     m.userData.hands.forEach((h,k)=>h.rotation.z=(k?1:-1)*(.73+.36*sin(t*2+i)+abs(board.rotation.x)*1.9))
-     m.position.x+=(i%2?1:-1)*fall
-     m.position.y-=fall*1.53
-     m.rotation.z=fall*(i%2?.63:-.63)
-   })
- }
+ drawPaddle(at(2,2),match,state.player,t)
  if(at(3,4)&&D(target())<14){
    const chikh=crew[0].m
    chikh.position.set(61,height(61,-166)-.8+(match?1-match.n/3:0),-166)
@@ -1787,7 +1922,11 @@ function stepScene(){
  }else{
   const sup=at(2,2)
   let yaw=sup?-pi/2:cameraYaw,dist=aboard?10.4:carrying?6.35:5.18,aim=new V(x,y+(aboard?1.4:1.32),z)
-  if(sup){camTilt=.24;aim.copy(board.position);aim.y+=innerHeight<520?-.05:.72;dist=max(6.6,4.7/camera.aspect)}
+  if(sup){
+    yaw=-1.87;camTilt=.44
+    aim.copy(board.position);aim.y-=innerHeight<520?.54:.14
+    dist=max(5.36,5.1/camera.aspect)
+  }
   if(aboard&&!towing&&!sup&&day!==5){aim.x+=(tow.position.x-x)*.44;aim.z+=(tow.position.z-z)*.44;dist=max(11,8.6/camera.aspect)}
   if(towing){yaw+=.63;dist=max(15,8.5/camera.aspect);aim.x-=fx*3.6;aim.z-=fz*3.6}
   let over=0
@@ -1813,6 +1952,7 @@ function stepScene(){
   else if(cup.visible||at(3,4)&&match){camera.position.set(61,height(61,-166)+2.1,-166+max(5.1,3.8/camera.aspect));camera.lookAt(61,height(61,-166)+.57,-166)}
   else {camera.position.set(cx,cy,cz);camera.lookAt(aim)}
  }
+ drawSkipping(match?.skip,camera,hero,x,z)
  renderSpinning({m:match?.fish?match:null,hero,friends,boat,tow,state,t,camera,waterMat})
  forest.update(camera)
  updateBanks(camera)
@@ -1820,7 +1960,7 @@ function stepScene(){
 }
 let last=performance.now(),lastDraw=0,lastMode=''
 function tickRound(){
- if(match.tour)updateTour();else if(match.carry)carryTick();else if(match.shoot)shootTick();else if(match.tug)towTick();else if(match.fish)angling.tick(dt,keys);else if(match.balance)balanceTick();else barTick()
+ if(match.skip)skipTick();else if(match.tour)updateTour();else if(match.carry)carryTick();else if(match.shoot)shootTick();else if(match.tug)towTick();else if(match.fish)angling.tick(dt,keys);else if(match.balance)balanceTick();else barTick()
 }
 function run(now){
  // Still panels need only an occasional background frame. The gameplay clock

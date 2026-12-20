@@ -224,8 +224,96 @@ function testFishing(){
  if(localStorage.getItem('shal6save')!==saved)throw Error('week overwritten')
 }
 
+function testOlympiad(){
+ const previous=localStorage.getItem('shal6save')
+ prefs.player=5;prefs.sound=false;prefs.easy=false
+ const click=s=>document.querySelector(s).click(),first=()=>click('.actions button')
+ const fail=msg=>{throw Error(msg+' '+mode+' '+document.querySelector('#panel').textContent.slice(0,200))}
+ const output=[]
+ const tick=()=>{dt=.04;t+=dt;tickRound()}
+ title();sports.open()
+ if(document.querySelectorAll('[data-game]').length!==6)fail('games')
+ first();click('[data-entry="1"]');first()
+ if(read('gamesCup',null).ids.join()!=='5,1')fail('lineup')
+ for(const game of ['sup','skip','range','safe','spin','tow']){
+   for(const id of [5,1]){
+     first()
+     if(state.cup!==game||state.player!==id)fail('wrong game or player')
+     const start=state
+     let n=0
+     do{
+       if(mode==='tackle'){first();continue}
+       const m=match
+       if(!m)fail('early finish')
+       keys={}
+       if(m.skip){
+         const g=m.skip
+         if(g.phase==='ready'){g.angle=[0,-2,2][g.throws.length];interact()}
+         if(g.phase==='draw'&&g.force>.955)g.release()
+       }else if(m.tour){
+         const g=m.tour
+         if(!g.shot){
+           if(!g.held)g.press()
+           if(g.draw>1){
+             const target=g.target(g.fallen.findIndex(f=>!f),g.time+g.flightTime)
+             g.aim(target.x-g.drift,target.y+g.drop)
+             g.release()
+           }
+         }
+       }else if(m.fish){
+         if(m.phase==='ready'){angling.release();angling.press()}
+         if(m.phase==='charge'&&m.power>.74)angling.release()
+         if(m.phase==='tangle'){
+           angling.release();keys[m.knot.away>0?'ArrowRight':'ArrowLeft']=1
+           if(m.knot.move>=1)angling.press()
+         }
+         if(m.phase==='retrieve'||m.phase==='fight'){
+           if(m.phase==='retrieve'?m.depth>Math.min(1.62,m.bottom-.34):m.tension<.65)angling.press()
+           else angling.release()
+         }
+         if(m.phase==='bite'||m.phase==='snag'&&m.timer>.5||m.phase==='net'&&Math.abs(m.fishSide)<.27){
+           angling.release();angling.press();angling.release()
+         }
+       }else{
+         const v=m.lean+m.vel*.43
+         if(v>.08)keys.ArrowLeft=1
+         if(v<-.08)keys.ArrowRight=1
+         if(m.warning||m.tug&&m.pull<.54)keys.KeyE=1
+         if(m.carry&&!document.querySelector('#hoist').hidden&&!m.rest)interact()
+         if(m.sup&&m.arrivals<6&&m.stay>0)fail('early timer')
+       }
+       tick()
+       if(n%85===0)stepScene()
+     }while(mode!=='sports'&&++n<9000)
+     if(mode!=='sports')fail('sport stuck '+game)
+     const summary=document.querySelector('#panel h2').textContent
+     const points=Number(summary.split(' · ').pop())
+     if(!Number.isFinite(points)||points>1000||points<0)fail('invalid score')
+     if(game==='sup'&&points<900||game==='range'&&points!==1000||game==='skip'&&points<800||game==='safe'&&points<700||game==='tow'&&points<700)fail('score '+game)
+     if(game==='spin'&&start.afterFish.casts!==3)fail('cast limit')
+     output.push([game,id,points])
+     if(game==='sup'&&id===5){
+       title();sports.open();first()
+     }else first()
+   }
+ }
+ if(!document.querySelector('.podium')||read('gamesCup',null)||!read('games',{}).all)fail('podium')
+ const table=document.querySelector('.cupScores').textContent
+ title();sports.open()
+ Array.from(document.querySelectorAll('.actions button')).find(b=>b.textContent==='Итоги кубка').click()
+ if(document.querySelector('.cupScores').textContent!==table)fail('results missing')
+ if(previous!==localStorage.getItem('shal6save'))fail('campaign was overwritten')
+ sports.open();click('[data-game="0"]');first()
+ for(let n=0;n<750&&match;n++){keys={};tick()}
+ if(mode!=='sports'||!document.querySelector('#panel').textContent.includes('Падений 2'))fail('fall limit')
+ sports.open();click('[data-game="3"]');first();cancelRound()
+ if(mode!=='sports'||document.querySelectorAll('[data-game]').length!==6)fail('exit')
+ title()
+ return output
+}
+
 async function main(){
- const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()+'\nwindow.testTour='+testTour.toString()+'\nwindow.testFishing='+testFishing.toString()
+ const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()+'\nwindow.testTour='+testTour.toString()+'\nwindow.testFishing='+testFishing.toString()+'\nwindow.testOlympiad='+testOlympiad.toString()
  const js=require('esbuild').buildSync({stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
  const html=fs.readFileSync('index.html','utf8').replace('/*BUNDLE*/',()=>js.replace(/<\/script/gi,'<\\/script'))
  const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
@@ -240,6 +328,8 @@ async function main(){
    await page.evaluate(()=>window.testFishing())
    assert.deepEqual(errors,[])
    console.log('Fishing UI: rig, crew, helm, sonar, underwater rendering, leap, rankings, JPEG and save isolation OK')
+   console.log('Olympiad: two players, 12 starts, resume, podium, falls, exit',await page.evaluate(()=>window.testOlympiad()))
+   assert.deepEqual(errors,[])
    console.log('Range: nine centres, record, empty pouch, save isolation',await page.evaluate(()=>window.testTour()))
    for(let id=0;id<6;id++){
      const result=await page.evaluate(id=>window.playWeek(id),id)

@@ -238,3 +238,49 @@ export function makeActor(scene,id){
  root.userData={feet,hands,body,knees,head,eyes,id}
  return root
 }
+
+// The swimmers use the same faces but need free elbows, knees and bare
+// feet. The root is at the chest so the whole body pivots over the rail.
+export function swimmer(parent,id){
+ const [skin,,shirt,,w,d,height]=look[id]
+ const root=group(parent),body=group(root),arms=[],legs=[]
+ const {head,eyes}=face(body,id)
+ root.scale.setScalar(height*.91)
+ body.position.y=-1.03
+ const suit=[0xe0a627,0xd64431,0xb87149,0x68bbd6,0x1c655a,0x1c4166][id]
+ const trunks=[0x304657,0x435f94,0x89382d,0x263953,0x232e41,0xc16435][id]
+ const chest=sculpt(body)
+ chest.oval(0,1.42,0,.112,.156,.118,skin)
+ chest.form([[.77,.16,.12],[.9,w*.84,d*.84],[1.13,w,d],[1.34,w,.85*d],[1.402,.17,.13],[1.43,.107,.099]],suit)
+ chest.form([[.712,.145,.096],[.76,w*.84,.144],[.884,w*.89,d*.88],[.94,w*.82,d*.81]],trunks)
+ chest.form([[.89,w*.89,d*.88],[.92,w*.858,d*.846]],wool)
+ if(id===1)chest.form([[1.2,w*1.01,d*.96],[1.26,w*1.01,d*.93]],wool)
+ for(const s of [-1,1]){
+   chest.band([[s*.134,1.4,-.085],[s*.21,1.37,-.103],[s*w,1.325,0]],.02,id===5?wool:shirt)
+   const arm=group(body),elbow=group(arm)
+   arm.position.set(s*w*.94,1.326,0)
+   elbow.position.y=-.277
+   arms.push({arm,elbow})
+   const upper=sculpt(arm),lower=sculpt(elbow)
+   upper.oval(0,-.142,0,.08,.2,.08,skin)
+   upper.oval(0,-.047,0,.098,.131,.094,suit)
+   lower.oval(0,-.102,0,.063,.17,.066,skin)
+   lower.oval(0,-.246,0,.072,.089,.059,skin)
+   lower.oval(-s*.048,-.236,.042,.034,.054,.028,skin)
+   upper.finish();lower.finish()
+   const hip=group(body),knee=group(hip)
+   hip.position.set(s*w*.43,.785,0);knee.position.y=-.382
+   legs.push({hip,knee})
+   const thigh=sculpt(hip),shin=sculpt(knee)
+   thigh.oval(0,-.215,0,.092,.23,.103,skin)
+   const width=w*(id===1?.59:.475)
+   thigh.form([[-.253,width,.128],[-.046,width*.96,.147],[.045,.106,.112]],trunks)
+   if(id===1)for(let i=0;i<4;i++)thigh.form([[-.235+.058*i,width,.133],[-.219+.058*i,width,.134]],0x93bed5)
+   thigh.form([[-.259,width,.13],[-.239,width,.131]],wool)
+   shin.oval(0,-.169,0,.075,.216,.082,skin)
+   shin.oval(0,-.375,.043,.076,.067,.135,skin,0,-.25)
+   thigh.finish();shin.finish()
+ }
+ chest.finish()
+ return {id,root,head,eyes,arms,legs}
+}

@@ -196,13 +196,13 @@ export function fishingUI(api){
    if(!L.stock[L.slot])actions[0]=['Попросить у '+(donor?'Андрея':'Чиха'),()=>{
       L.stock[L.slot]++;comment=crew[donor].name+' · Только верни. Последняя!';until=4;launch()
    }]
-   if(s.fishing)actions.push(['Сменить место',()=>choosePlace(L)])
+   if(s.fishing&&!s.cup)actions.push(['Сменить место',()=>choosePlace(L)])
    if(!s.fishing&&L.board[s.player].n)actions.push(['Пора домой',()=>{round=null;api.home()}])
    actions.push(['Улов',()=>results(null)],['Назад',quit])
-   panel(water.name+' · '+water.bed,'Коробка со снастями',
+   panel(s.cup?'Кубок Mepps · Осталось забросов '+(3-L.casts):water.name+' · '+water.bed,'Коробка со снастями',
      '<div class="baitGrid">'+lures.map((l,i)=>'<button data-bait="'+i+'" class="'+(i===L.slot?'active':'')+'">'+drawing(i,i===L.slot?L.paint:i)+'<b>'+l.name+'</b><span>'+l.type+' · '+l.g+' г</span><em>'+(L.stock[i]?'× '+L.stock[i]:'Одолжить')+'</em></button>').join('')+'</div>'+
      '<div class="rigs">'+rigs.map((o,i)=>'<button data-rod="'+i+'" class="'+(i===L.rig?'active':'')+'">'+o.name+'<span>'+o.length.toFixed(2)+' м · '+o.test+' · '+(o.line*lines[L.gauge][1]).toFixed(1)+' кг</span></button>').join('')+'</div>'+
-     (s.fishing?'<div class="weatherRow">'+['Утро','Полдень','Вечер','Дождь'].map((name,i)=>'<button data-sky="'+i+'" class="'+((L.sky??2)===i?'active':'')+'">'+name+'</button>').join('')+'</div>':'')+
+     (s.fishing&&!s.cup?'<div class="weatherRow">'+['Утро','Полдень','Вечер','Дождь'].map((name,i)=>'<button data-sky="'+i+'" class="'+((L.sky??2)===i?'active':'')+'">'+name+'</button>').join('')+'</div>':'')+
      '<div class="weatherRow stance"><button id="rig">Оснастка<span>'+(L.slot<2?colours[L.paint][0]+' · ':'')+lines[L.gauge][0]+(L.leader?' · сталь':'')+'</span></button><button id="mates">Экипаж<span>'+L.mates.map(i=>crew[i].name).join(' · ')+'</span></button></div>'+
      '<div class="weatherRow stance"><button id="stance">'+(L.bow?'Сижу на носу · Встать':'Стою в лодке · Сесть на нос')+'</button></div>'+
      '<p class="fishNote">'+(L.rig===0&&L.slot===2?'Колебалка тяжелее теста. Выбери «Универсал».':water.hint)+'</p><small>Укажи цель на воде или схеме. Голубые линии — друзья, красный цвет — риск перехлёста. Зажми заброс и отпусти у метки. Дай блесне опуститься, мотай. На удар отпусти и нажми снова.</small>',actions,'tackle')
@@ -247,8 +247,12 @@ export function fishingUI(api){
    const {state:s}=ctx(),L=s.afterFish
    const actions=[]
    if(!s.fishing&&L.board[s.player].n)actions.push(['Пора домой',()=>{round=null;api.home()}])
-   actions.push(['К снастям',box])
-   if(fish)actions.push(['Ещё заброс',launch])
+   const finish=s.cup&&L.casts>=3
+   if(finish)actions.push(['Завершить зачёт',()=>api.finishSport(round)])
+   else{
+     actions.push(['К снастям',box])
+     if(fish)actions.push(['Ещё заброс',launch])
+   }
    const last=L.records.at(-1)
    if(last)actions.push(['Открытка с уловом',()=>{
      const image=api.trophy(last)
@@ -256,7 +260,7 @@ export function fishingUI(api){
        '<img id="trophy" alt="Рыбак с уловом" src="'+image+'">',
        [['Сохранить JPEG',()=>{const a=document.createElement('a');a.href=image;a.download='Karelia-'+last.grams+'g.jpg';a.click()}],['Назад',()=>results(fish,sort)]],'tackle')
    }])
-   if(s.fishing)actions.push(['В меню',quit])
+   if(s.fishing&&!finish)actions.push([s.cup?'Выйти из старта':'В меню',quit])
    const top=read('trophies',{})
    const stats=['Окунь','Щука'].map(name=>name+' '+(top[name]?top[name].grams+' г · '+top[name].bait:'—')).join(' / ')
    panel('Шалозеро · '+L.casts+' забр. · Потери '+L.losses+' · Перехлёсты '+(L.tangles||0),fish?fish.name+' · '+fish.grams+' г':'Взвешивание',
@@ -290,6 +294,8 @@ export function fishingUI(api){
      if(phase==='flight')tone(330,.22,.07,64)
      if(m.phase==='snag'||m.phase==='empty')tone(190,.32,.07,60)
    }
+   const finished=ctx().state.cup&&m.log.casts>=3
+   if(finished&&(m.phase==='ready'||m.phase==='empty')){api.finishSport(m);return}
    if(m.phase==='landed'){
      const L=m.log,f=m.hooked
      scoreFish(L,m.id,f);L.records.push({...f,bait:lastBait,rig:rigName(L),player:m.id,spot:L.spot})
@@ -306,6 +312,7 @@ export function fishingUI(api){
    const show=!m.motor&&(ready||p==='charge'||p==='tangle')
    el('sonar').hidden=!m.motor
    if(m.motor)sonar(m)
+   if(ctx().state.cup)el('spot').textContent='Заброс '+Math.min(3,m.log.casts+(ready||p==='charge'?1:0))+' / 3'
    const pcKeys=!ctx().touch
    el('dive').textContent=(m.underwater?'✓ ':'')+'Под водой'+(pcKeys?' · C':'')
    el('dive').setAttribute('aria-pressed',String(m.underwater))

@@ -258,6 +258,80 @@ button:disabled{opacity:.52}
 }
 @media(max-width:600px){.tackle .baitGrid{gap:4px}.tackle .baitGrid button{padding:4px}.tackle .baitGrid svg{max-width:65px}.tackle #panel h2{margin:8px 0 12px}.tackle #panel small{font-size:12px}}
 @media(max-height:520px) and (min-width:601px){#crewTalk{max-width:36vw}#ship{top:9px;right:69px;display:flex}#spin #ship button{padding:7px 5px}#spin #crewTalk{top:62px}}
+.paddling #lean{display:flex;gap:6px;align-items:center}
+.paddling #hoist{order:1}
+.paddling #right{order:2}
+.paddling #meters{bottom:111px;width:min(410px,94vw)}
+.paddling #lean button{min-height:44px}
+@media(max-height:520px){.paddling #meters{bottom:66px}.paddling #lean{bottom:10px}}
+@media(max-width:440px){.paddling #lean button{padding:9px;font-size:13px}}
+#veil.sports{background:linear-gradient(145deg,#12362e8c,#022324cf)}
+#veil.sports #panel{width:min(710px,100%);background:linear-gradient(140deg,#164c42fa,#0a312efa);padding:clamp(16px,3vw,30px)}
+.gameList,.sportTeam{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.gameList button,.sportTeam button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:#0a302c;color:#fff4d7;border:1px solid #dfeeca42;padding:13px 15px}
+.gameList button:hover,.sportTeam [aria-pressed=true]{background:#24584c;border-color:#ffc66b}
+.gameList button:focus-visible,.sportTeam button:focus-visible{outline:2px solid #fff}
+#panel .gameList svg{width:42px;color:#ffca69;align-self:start;margin-bottom:4px}
+.gameList button:nth-child(even) svg{color:#8fdbd2}
+.gameList b{font:700 19px/1.1 Georgia;letter-spacing:-.4px}
+.gameList span,.gameList em{font-size:13px;color:#c5dcd5;font-weight:450}
+.gameList span{margin:5px 0 10px}
+.gameList em{font-size:12px;color:#f7d596;margin-top:auto;font-style:normal}
+.sports .actions{gap:7px;margin-top:18px}
+.sports .actions button{padding:10px 15px;font-size:15px}
+.sports small{max-width:none;font-size:14px}
+.sportsWho{display:flex;gap:14px;align-items:center;margin-bottom:15px;color:#ffce73}
+.sportTeam img,.sportsWho img{width:64px;border-radius:50%}
+.sportTeam button{align-items:center;text-align:center;gap:6px;position:relative}
+.sportTeam [aria-pressed=true]:after{content:'✓';position:absolute;top:7px;right:9px;color:#ffce73}
+.sportsTable{margin:13px 0}
+.sportsTable div{display:grid;grid-template-columns:auto auto;gap:4px;border-bottom:1px solid #f9f0c236;padding:9px 0}
+.sportsTable span{grid-column:span 2;color:#bfd6ce;font-size:13px}
+.sportsTable strong{text-align:right;color:#ffd17b}
+.sportsBar{height:11px;border-radius:7px;background:#062921;overflow:hidden}
+.sportsBar i{height:100%;display:block;background:linear-gradient(to right,#64c9ba,#ffce73)}
+.sports .warning,.sports .podium{color:#ffdc94;margin:14px 0}
+.sportJoke{margin:18px 0 0;padding:12px;background:#082c28;border-radius:10px;border-left:3px solid #ffc657}
+@media(max-width:600px){
+ #veil.sports{padding:10px}
+ .gameList{grid-template-columns:repeat(2,1fr);gap:6px}
+ .gameList button,.sportTeam button{padding:10px}
+ .gameList b{font-size:16px}
+ .gameList span{margin:4px 0}
+ #panel .gameList svg{width:33px;height:33px}
+ .sports small{font-size:12px}
+ .sports .actions button{font-size:13px;padding:10px}
+ .sportTeam img{width:48px}
+}
+@media(max-height:520px) and (min-width:601px){
+ #veil.sports #panel{padding:14px 19px;max-height:96dvh}
+ .sports h2{margin:6px 0 9px}
+ #panel .gameList svg{display:none}
+ .gameList button{padding:8px 10px}
+ .gameList b{font-size:16px}
+ .gameList span,.gameList em{font-size:11px;margin:2px 0}
+ .sports .actions,.sports small{margin-top:8px}
+ .sports small{font-size:12px}
+}
+.victors{display:flex;gap:7px;flex-wrap:wrap}
+.victors img{width:min(72px,11vw);border-radius:50%;border:2px solid #ffc657}
+#waterTalk{position:absolute;top:17px;left:50%;transform:translateX(-50%);background:#082f29ed;border:1px solid #fff3;border-radius:14px;text-align:center;padding:9px 16px;max-width:min(65%,490px);width:max-content;color:#fff4d7}
+@media(max-height:520px),(max-width:600px){#waterTalk{font-size:12px;padding:6px 9px;top:8px;max-width:73%}}
+.victors{align-items:center;color:#ffdb91}
+.cupScores{margin:12px 0;font-size:14px}
+.cupScores>div{display:grid;grid-template-columns:1.55fr repeat(6,minmax(0,1fr)) 1.15fr;align-items:center;gap:4px;padding:5px 0;text-align:center;border-top:1px solid #fff2}
+.cupScores>div:first-child{font-size:12px;color:#accfc4;border:none}
+.cupScores b:first-child{text-align:left}
+.cupScores strong{color:#ffda8b}
+.cupScores span[data-medal]{border-radius:5px;background:#082c28;padding:4px 0;font-variant-numeric:tabular-nums}
+.cupScores span[data-medal="Золото"]{color:#ffdb85;background:#615329}
+.cupScores span[data-medal="Серебро"]{color:#e4f0f7;background:#41606a}
+.cupScores span[data-medal="Бронза"]{color:#ffd4aa;background:#74432f}
+@media(max-width:600px){
+ .cupScores{font-size:clamp(9px,2.7vw,13px)}
+ .cupScores>div{gap:2px}
+ .cupScores>div:first-child{font-size:clamp(7px,2.28vw,11px)}
+}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>
@@ -269,6 +343,7 @@ button:disabled{opacity:.52}
 <div id="nav"><button id="auto">Идти</button><button id="mapbtn">Карта</button><button id="pause">II</button></div>
 <div id="aim"><span id="arrow">↑</span><span id="dist"></span></div>
 <div id="speech" hidden></div><div id="tips" hidden><button id="use"></button></div><div id="legend"></div>
+<div id="waterTalk" hidden></div>
 <div id="meters" hidden><div id="barname"></div><div class="track"><div class="zone"></div><div class="hand"></div></div><div id="score"></div></div>
 <div id="lean" hidden><button id="hoist" hidden>Поднять · E</button><button id="left">← Левее</button> <button id="right">Правее →</button></div><div id="touch" hidden><div id="stick"><div id="nub"></div></div><button id="tap">✋</button></div>
 </div><div id="roads" hidden><div id="roadtext"></div><button id="steerL">← Влево</button><button id="gas">Газ</button><button id="skip">Пропуск</button><button id="steerR">Вправо →</button></div><div id="veil"  class="title"><div id="panel"><div class="eyebrow">Карелия · Шалозеро</div><h2>Собираем снасти…</h2></div></div>
