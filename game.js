@@ -730,8 +730,8 @@ function photo(){
  $('#zoom').oninput=e=>{camera.fov=+e.target.value;camera.updateProjectionMatrix()}
 }
 const portraits=[]
-function portrait(person){
- if(portraits[person.id])return portraits[person.id]
+function portrait(person,angle=null,full=false){
+ if(angle===null&&portraits[person.id])return portraits[person.id]
  const studio=new T.Scene(),lens=new T.PerspectiveCamera(26,1,.05,12)
  const model=person.m.clone()
  const joints=person.m.userData
@@ -740,12 +740,13 @@ function portrait(person){
  const part=node=>copy[original.indexOf(node)]
  part(joints.tool).visible=false
  part(joints.eyes).scale.y=1
+ for(const v of [...joints.feet,...joints.knees])part(v).rotation.set(0,0,0)
  part(joints.head).rotation.set(.012,.065,.028)
  joints.hands.forEach((v,i)=>part(v).rotation.set(-.07,0,(i?1:-1)*.08))
  model.scale.setScalar(1)
  model.visible=true
  model.position.set(0,0,0)
- model.rotation.set(0,-.28,0)
+ model.rotation.set(0,angle??-.28,0)
  model.children[0].position.y=0
  model.children[0].rotation.set(0,0,0)
  const rim=new T.DirectionalLight(0xffdba8,3.8)
@@ -755,7 +756,8 @@ function portrait(person){
  studio.add(model,new T.HemisphereLight(0xffffff,0xdfd7b6,1.95),key)
  studio.background=new C([0x745a30,0x74433b,0x536445,0x456877,0x477066,0x3a5874][person.id])
  lens.position.set(0,1.67,1.96);lens.lookAt(0,1.598,0)
- const size=320,rt=new T.WebGLRenderTarget(size,size)
+ if(full){lens.position.set(0,1.39,4.84);lens.lookAt(0,.993,0)}
+ const size=angle===null?320:600,rt=new T.WebGLRenderTarget(size,size,{samples:2})
  rt.texture.colorSpace=T.SRGBColorSpace
  renderer.setRenderTarget(rt);renderer.render(studio,lens)
  const data=new Uint8Array(size*size*4)
@@ -766,21 +768,35 @@ function portrait(person){
  const pixels=g.createImageData(size,size)
  for(let row=0;row<size;row++)pixels.data.set(data.subarray(row*size*4,(row+1)*size*4),(size-row-1)*size*4)
  g.putImageData(pixels,0,0)
- return portraits[person.id]=c.toDataURL()
+ const url=c.toDataURL()
+ if(angle===null)portraits[person.id]=url
+ return url
 }
 function choose(ret=title,playing=false){
  const current=playing?state.player:prefs.player
+ function select(id){
+   prefs.player=id;write('options',prefs)
+   if(playing){cast(id);checkpoint();resume();notify('Теперь ты — '+nicknames[id]+'. '+room(id)+'.')}
+   else {cast(id);ret()}
+ }
+ function studio(id,angle=-.28,full=false){
+   const rotate=step=>studio(id,angle+step,full)
+   panel(room(id)+' · '+realNames[id],nicknames[id],
+     '<div id="showcase"><img alt="'+nicknames[id]+'" src="'+portrait(crew[id],angle,full)+'">'+
+     '<div class="turns"><button id="turnBack" aria-label="Повернуть влево">↶</button><button id="closer">'+(full?'Лицо':'В полный рост')+'</button><button id="turnNext" aria-label="Повернуть вправо">↷</button></div></div>'+
+     '<p class="talent">'+traits[id]+'</p>',
+     [['Играть за героя',()=>select(id)],['←',()=>studio((id+5)%6,angle,full)],['→',()=>studio((id+1)%6,angle,full)],['Все герои',()=>choose(ret,playing)]],'choose')
+   $('#turnBack').onclick=()=>rotate(-pi/4)
+   $('#turnNext').onclick=()=>rotate(pi/4)
+   $('#closer').onclick=()=>studio(id,angle,!full)
+ }
  panel('Компания · '+room(current),'За кого играем?',
-   '<div id="cast"></div><small>У каждого свои реплики и соседи по хижине. '+(playing?'Задание продолжится с места остановки.':'В паузе можно сменить героя.')+'</small>',[['Назад',ret]],'choose')
+   '<div id="cast"></div><small>У каждого свои реплики и соседи по хижине. '+(playing?'Задание продолжится с места остановки.':'В паузе можно сменить героя.')+'</small>',[['Рассмотреть героев',()=>studio(current)],['Назад',ret]],'choose')
  for(const id of [5,0,1,2,3,4]){
    const b=document.createElement('button')
    b.className='person'+(current===id?' chosen':'')
    b.innerHTML='<img alt="" src="'+portrait(crew[id])+'"><strong>'+nicknames[id]+'</strong><span>'+realNames[id]+' · '+room(id)+'</span><em>'+taglines[id]+' · '+traits[id]+'</em>'
-   b.onclick=()=>{
-     prefs.player=id;write('options',prefs)
-     if(playing){cast(id);checkpoint();resume();notify('Теперь ты — '+nicknames[id]+'. '+room(id)+'.')}
-     else {cast(id);ret()}
-   }
+   b.onclick=()=>select(id)
    $('#cast').append(b)
  }
 }

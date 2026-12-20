@@ -131,6 +131,14 @@ input{width:23px;height:23px;accent-color:#ffc861}
 @media(max-height:520px){.title .actions{max-width:560px}.title .sub{margin:2px 0}.title h1{margin-bottom:6px}.title button{padding:8px 12px;font-size:14px}}
 
 #veil.choose #panel{width:min(705px,100%);padding:clamp(16px,3vw,30px)}
+#showcase{margin:auto;position:relative;width:min(100%,52dvh,460px)}
+#showcase img{display:block;width:100%;border-radius:18px}
+.turns{display:flex;justify-content:center;align-items:center;margin-top:8px;gap:6px}
+.turns button{padding:7px 14px;background:#244f49;color:#fff4db;font-size:15px}
+.turns button:first-child,.turns button:last-child{font-size:21px;padding:3px 14px}
+#panel:has(#showcase){text-align:center}
+#panel:has(#showcase) .actions{justify-content:center;margin-top:12px}
+#panel .talent{margin:12px auto;color:#ffda8b;font-size:16px}
 #cast{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .person{padding:9px;display:flex;flex-direction:column;align-items:center;background:#082e2a;color:#fff4db;border:1px solid #fff2;gap:3px}
 .person img{width:clamp(74px,12vh,122px);border-radius:50%;margin:1px 0 5px}
