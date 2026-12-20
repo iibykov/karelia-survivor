@@ -150,7 +150,15 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
      hands[1].rotation.x=-1.22-tilt*.53
      hands[0].rotation.x=-1.18-tilt*.52+.135*sin(crank.rotation.x)
      hands[0].rotation.z=.62;hands[1].rotation.z=-.29
-     const hand=hands[1].localToWorld(vec(0,-.5,.04))
+     const elbows=person.userData.elbows
+     if(elbows){
+       hands[1].rotation.z=-.064;hands[0].rotation.z=.15
+       for(let j=0;j<2;j++){
+         hands[j].rotation.x+=.43
+         elbows[j].rotation.set(-.82-.21*cast,j?-.22:.38,j?-.18:.32)
+       }
+     }
+     const hand=elbows?elbows[1].localToWorld(vec(0,-.341,0)):hands[1].localToWorld(vec(0,-.5,.04))
      base.position.copy(hand);base.rotation.set(-tilt,face,0,'YXZ')
      const local=vec(0,0,.15)
      base.scale.z=i?.9:m.rod.length/2.39

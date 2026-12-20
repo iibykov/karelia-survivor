@@ -1,3 +1,4 @@
+import {clone as copyRig} from 'three/addons/utils/SkeletonUtils.js'
 import {illustrated,expression,castReady} from './likeness.js'
 import {plan as campPlan} from './camp-map.js'
 import {wildUI} from './wild-ui.js'
@@ -388,13 +389,14 @@ function equipment(id){
 const props=Array.from({length:6},(_,id)=>equipment(id))
 function human(id){
  const root=makeActor(scene,id),{hands}=root.userData
- const tool=group(hands[1])
+ const tool=group(root.userData.elbows?.[1]??hands[1])
+ if(illustrated)tool.position.y=.23
  tool.add(props[id].clone())
  tool.visible=false
  root.userData.tool=tool;return root
 }
 function animateMan(m,phase,amount,carry=false,sit=false){
- const {feet,knees,hands,body,head,id}=m.userData
+ const {feet,knees,hands,elbows,spine,body,head,id}=m.userData
  m.userData.tool.visible=false
  if(m.userData.hat)m.userData.hat.visible=!!(state.aboard||state.rain)
  phase*=[.91,1,1.12,1.07,.94,1.02][id]
@@ -408,10 +410,26 @@ function animateMan(m,phase,amount,carry=false,sit=false){
  body.rotation.z=.017*sin(t*1.42+id)+[.061,.038,.026,.031,.042,.034][id]*amount*sin(phase)
  head.rotation.z=[.052,.021,-.04,.024,.016,-.025][id]*(1-amount)
  body.rotation.x=amount*[.072,.05,.11,.08,.03,.075][id]
+ if(spine){
+   const breath=sin(t*1.93+id)
+   spine.position.y=.948+.003*breath
+   spine.rotation.set(body.rotation.x+.008*breath,body.rotation.y*.84,body.rotation.z*.85)
+   body.rotation.set(0,-body.rotation.y*.48,body.rotation.z*.17)
+   body.position.y=sit?-.435:abs(sin(phase))*.031*amount
+   head.rotation.y-=spine.rotation.y*.55
+ }
  for(let i=0;i<2;i++){
   const a=sin(phase+i*pi)*amount
   feet[i].rotation.x=sit?-1.42:a*.62
   knees[i].rotation.x=sit?1.38:Math.max(0,cos(phase+i*pi))*.58*amount
+  if(elbows){
+    const sign=i?1:-1
+    feet[i].rotation.z=sign*(sit?.095:.043-.025*amount)
+    feet[i].rotation.y=sign*(sit?.091:.125-.091*amount)
+    elbows[i].rotation.set(carry?-.29:sit?-.69:-.217-.24*max(0,a),0,-sign*.06)
+    hands[i].rotation.set(carry?-1.18:sit?-.49+.03*sin(t+i):-.36*a+.047+.041*sin(t*2+i+id),0,sign*(sit?.12:.082))
+    continue
+  }
   hands[i].rotation.z=(i?1:-1)*.07;hands[i].rotation.x=carry?-1.35:sit?-.71+.07*sin(t+i):-.55*a-.08+.046*sin(t*2+i+id)
  }
 }
@@ -955,11 +973,23 @@ function trophy(record){
  const studio=new T.Scene(),lens=new T.PerspectiveCamera(30,w/h,.04,10)
  const model=anglers[id]??=makeActor(studio,id)
  studio.add(model)
- const {hands,head}=model.userData
+ const {hands,elbows,head}=model.userData
  const len=fishLength(record)*1.2
  const fish=fishModel(name==='Щука')
  hands.forEach((arm,i)=>{
    const reach=Math.min(.235,len*.26)
+   if(elbows){
+     const x=(i?reach:-reach)-arm.position.x
+     const dy=1.115/model.scale.y-arm.position.y,dz=.538/model.scale.z-arm.position.z
+     const a=.313,b=.342
+     const span=Math.hypot(dy,dz),distance=Math.min(a+b,Math.hypot(span,x))
+     const bend=Math.acos(cl((distance**2-a*a-b*b)/(2*a*b),-1,1))
+     const direction=new V(x,dy,dz).normalize()
+     const aim=new T.Quaternion().setFromUnitVectors(new V(0,-1,0),direction)
+     arm.quaternion.copy(aim);arm.rotateX(Math.atan2(b*sin(bend),a+b*cos(bend)))
+     elbows[i].rotation.set(-bend,0,0)
+     return
+   }
    arm.quaternion.setFromUnitVectors(new V(0,-1,0),new V((i?reach:-reach)-arm.position.x,-.245,.46).normalize())
  })
  head.rotation.set(.029,-.12,.048)
@@ -999,14 +1029,14 @@ function trophy(record){
  g.fillText(crew[id].name+'   /   '+water.name+'   /   '+(record.rig??lures[record.bait].name),62,739)
  return card.toDataURL('image/jpeg',.94)
 }
-const portraits=[]
+const portraits=[],studioModels=[]
 function portrait(person,angle=null,full=false){
  if(angle===null&&portraits[person.id])return portraits[person.id]
  const studio=new T.Scene(),lens=new T.PerspectiveCamera(26,1,.05,12)
  // Copy just the visible hierarchy. Cloning the root would serialize the
  // whole rig and its texture maps through userData on every turn.
- const model=new T.Group()
- for(const child of person.m.children)model.add(child.clone())
+ const model=studioModels[person.id]??=new T.Group()
+ if(!model.children.length)for(const child of person.m.children)model.add(copyRig(child))
  const joints=person.m.userData
  const original=[],copy=[]
  person.m.traverse(o=>original.push(o));model.traverse(o=>copy.push(o))
@@ -1016,8 +1046,16 @@ function portrait(person,angle=null,full=false){
  expression(part(joints.head),0)
  if(joints.hat)part(joints.hat).visible=false
  for(const v of [...joints.feet,...joints.knees])part(v).rotation.set(0,0,0)
+ if(joints.spine){
+   const torso=part(joints.spine)
+   torso.position.y=.948
+   const lean=[.023,-.019,.044,.032,-.025,.018][person.id]
+   torso.rotation.set([.039,.02,.065,.016,.005,.033][person.id],-.045,lean)
+   joints.elbows.forEach((v,i)=>part(v).rotation.set(i?-.25:-.37,0,i?-.08:.085))
+   joints.feet.forEach((v,i)=>part(v).rotation.set(i?.025:-.03,(i?1:-1)*.138,(i?1:-1)*.052))
+ }
  part(joints.head).rotation.set(.012,.065,.028)
- joints.hands.forEach((v,i)=>part(v).rotation.set(-.07,0,(i?1:-1)*.08))
+ joints.hands.forEach((v,i)=>part(v).rotation.set(illustrated?.07:-.07,0,(i?1:-1)*.08))
  model.scale.setScalar(1)
  model.visible=true
  model.position.set(0,0,0)
@@ -1032,10 +1070,10 @@ function portrait(person,angle=null,full=false){
  studio.background=new C([0x745a30,0x74433b,0x536445,0x456877,0x477066,0x3a5874][person.id])
  lens.position.set(0,1.67,2.07);lens.lookAt(0,1.619,0)
  if(illustrated&&!full){
-   lens.fov=12.4;lens.updateProjectionMatrix()
-   lens.position.set(0,1.678,2.92);lens.lookAt(0,1.6,0)
+   lens.fov=9.9;lens.updateProjectionMatrix()
+   lens.position.set(0,1.65,2.92);lens.lookAt(0,1.585,0)
  }
- if(full){lens.position.set(0,1.39,4.84);lens.lookAt(0,.993,0)}
+ if(full){lens.position.set(0,1.24,illustrated?4.44:4.84);lens.lookAt(0,illustrated?.898:.993,0)}
  const size=angle===null?320:600,rt=new T.WebGLRenderTarget(size,size,{samples:2})
  rt.texture.colorSpace=T.SRGBColorSpace
  renderer.setRenderTarget(rt);renderer.render(studio,lens)
@@ -1109,7 +1147,7 @@ function title(){
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия '+(illustrated?'2.2':'2.1')+' · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия '+(illustrated?'2.3':'2.1')+' · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){

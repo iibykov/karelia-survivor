@@ -118,12 +118,16 @@ export function paddleScene(scene,board){
      const wet=-.368-board.position.y+.064*sin(swim)-.35*sin(PI*tumble)
      root.position.set(x,wet+(dry-wet)*smooth(u*1.65)+.097*reach,z)
      root.rotation.set(.74+u*.80+.038*sin(swim)+.42*spill*(1-reset),side*PI/2+.11*cos(swim*.4),side*board.rotation.x*u,'YXZ')
-     head.rotation.set(-.77-.73*u+.11*cos(swim),.21*sin(t*1.55+i),.075*sin(swim))
+     // Distribute the look up from the board across the back and neck.
+     const spine=root.userData.spine
+     const arch=spine?.105+.24*u:0
+     if(spine)spine.rotation.x=-arch
+     head.rotation.set(-.77-.73*u+arch+.11*cos(swim),.21*sin(t*1.55+i),.075*sin(swim))
      eyes.scale.y=m.splash||((t+i*.69)%3.1)<.12?.15:1
      expression(head,1-eyes.scale.y)
      for(let j=0;j<2;j++){
        const dir=j?1:-1,{arm,elbow}=arms[j],{hip,knee}=legs[j]
-       arm.rotation.set(-2.27-.54*u-.25*reach+dir*.42*sin(swim)*(1-u),0,dir*(.18-.46*u))
+       arm.rotation.set(-2.27-.54*u-.25*reach+arch+dir*.42*sin(swim)*(1-u),0,dir*(.18-.46*u))
        elbow.rotation.x=-.48+.92*u+.35*reach
        hip.rotation.set(-.26-.26*reach+dir*.17*cos(swim),0,dir*.086)
        knee.rotation.x=.57+dir*.39*sin(swim*1.37)+.33*reach

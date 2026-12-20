@@ -315,7 +315,7 @@ function testOlympiad(){
 function testWild(){
  const before=localStorage.getItem('shal6save')
  prefs.player=5;prefs.sound=false
- const check=(v,why)=>{if(!v)throw Error(why+' '+mode+' '+JSON.stringify([state.x,state.z,state.wild?.mark,life.near()]))}
+ const check=(v,why)=>{if(!v)throw Error(why+' '+mode+' '+JSON.stringify([state.x,state.z,state.wild?.mark,state.wild&&life.near()]))}
  const label=text=>{
    const b=[...document.querySelectorAll('#panel button')].find(e=>e.textContent.startsWith(text))
    check(b,'no button '+text+' '+document.querySelector('#panel').textContent);b.click()
@@ -332,7 +332,28 @@ function testWild(){
  if(illustrated){
    const geometries=new Set()
    for(const person of crew){
-     const {head}=person.m.userData
+     const {head,elbows,hands,spine,tool}=person.m.userData
+     check(elbows.length===2&&elbows.every((bone,i)=>bone.parent===hands[i]),'elbow hierarchy')
+     check(tool.parent===elbows[1]&&head.parent.parent===spine,'equipment and neck attachment')
+     let neck=false,arms=0
+     person.m.traverse(o=>{
+       if(!o.isSkinnedMesh)return
+       const {skinWeight:w,position,uv}=o.geometry.attributes
+       check(position.array.every(Number.isFinite)&&uv.array.every(v=>v>=0&&v<=1),'body surface')
+       let mixed=false
+       for(let i=0;i<w.count;i++){
+         check(Math.abs(w.getX(i)+w.getY(i)-1)<1e-5,'skin weights')
+         if(w.getY(i)>.05&&w.getY(i)<.95)mixed=true
+       }
+       if(mixed&&o.skeleton.bones.includes(head))neck=true
+       if(mixed&&hands.includes(o.skeleton.bones[1]))arms++
+     })
+     check(neck&&arms===2,'blended neck and elbows')
+     const {geometry:surface}=head.getObjectByName('portrait')
+     // Exclude the displacement envelopes of the facial morph targets.
+     const bounds=new T.Box3().setFromBufferAttribute(surface.attributes.position)
+     const headHeight=(bounds.max.y-bounds.min.y)*head.scale.y
+     check(headHeight>.235&&headHeight<.28,'head proportions '+person.id+' '+headHeight)
      const {geometry:g,material,morphTargetInfluences:weights}=head.getObjectByName('portrait')
      geometries.add(g)
      check(material.map.image?.naturalWidth===1536,'missing portrait texture')
@@ -344,6 +365,10 @@ function testWild(){
      check(weights.join(',')==='0.5,0.75,0.25','expression controls')
      expression(head,0)
      check(portrait(person,1.56).length>30000,'side render')
+     check(portrait(person,.1,true).length>30000,'standing pose')
+     studioModels[person.id].traverse(o=>{
+       if(o.isSkinnedMesh)check(o.skeleton.bones.every(b=>studioModels[person.id].getObjectById(b.id)===b),'preview skeleton isolation')
+     })
    }
    check(geometries.size===6,'each character needs a separate head')
  }

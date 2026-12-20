@@ -16,8 +16,8 @@ function texture(url){
  return result
 }
 const atlas=pack?texture(pack.image):null
-const rear=pack?texture(pack.rear):null
-const weave=pack?texture(pack.shirts):null
+export const rear=pack?texture(pack.rear):null
+export const weave=pack?texture(pack.shirts):null
 export const castReady=Promise.all(loading)
 const cache=[]
 let skin
@@ -159,9 +159,14 @@ function makeGeometry(id,points){
  return g
 }
 export function sculptedHead(body,id){
- const head=new T.Group()
- body.add(head);head.position.y=[1.463,1.455,1.487,1.48,1.471,1.474][id]
+ const head=new T.Bone()
+ body.add(head)
+ // Pivot behind the jaw at the joint with the upper spine.
+ const size=[.682,.677,.708,.699,.72,.687][id]
+ head.scale.set(size*.895,size*1.02,size*.94)
+ head.position.set(0,[1.611,1.609,1.635,1.629,1.618,1.625][id],.024)
  const face=new T.Mesh(cache[id]??=makeGeometry(id,pack.points[id]),skin)
+ face.position.y=-.168
  face.name='portrait'
  face.castShadow=face.receiveShadow=true
  head.add(face)
@@ -169,7 +174,7 @@ export function sculptedHead(body,id){
  head.add(eyes,mouth,brows)
  let hat
  if(id===2){
-   hat=new T.Group();head.add(hat)
+   hat=new T.Group();head.add(hat);hat.position.y=face.position.y
    const cloth=new T.MeshStandardMaterial({color:0x1c2422,roughness:1,side:T.DoubleSide})
    const top=new T.Mesh(new T.CylinderGeometry(.163,.195,.133,32),cloth)
    const brim=new T.Mesh(new T.CylinderGeometry(.194,.242,.056,32,1,true),cloth)
@@ -188,94 +193,4 @@ function join(idx,start,i,j,n){
  if(!j||!i)return
  const c=start+j*n+i
  idx.push(c-n-1,c-1,c-n,c-n,c-1,c)
-}
-const clothing=[]
-export function shadeSkin(mesh,id,arm=false){
- const g=mesh.geometry,{position,color}=g.attributes,uv=[]
- for(let i=0;i<position.count;i++){
-   const x=position.getX(i),y=position.getY(i),f=position.getZ(i)
-   if(arm){
-     const shade=.97-.22*step(.23,.35,-y)*(1-step(.35,.39,-y))-.22*step(.5,.62,-y)
-     color.setXYZ(i,shade,shade,shade)
-     uv.push((id%3*512+252+x*743)/1536,1-(Math.floor(id/3)*512+451+27*sin(31*y+6*f))/1024)
-     continue
-   }
-   const k=(.81-.48*step(1.429,1.515,y))*(1-.12*cos(x*55)*step(.01,.095,f))
-   color.setXYZ(i,k,k,k)
-   uv.push((id%3*512+251+x*688)/1536,1-(Math.floor(id/3)*512+mix(482,427,step(1.405,1.61,y)))/1024)
- }
- g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
- mesh.material=clothing.neck??=new T.MeshStandardMaterial({map:rear,vertexColors:true,roughness:.96})
-}
-export function shadeCloth(mesh){
- const g=mesh.geometry,{position,color}=g.attributes,uv=[]
- for(let i=0;i<position.count;i++){
-   const x=position.getX(i),y=position.getY(i),f=position.getZ(i)
-   const k=3.25+.39*sin(82*y+9*x)*cos(f*17)
-   color.setXYZ(i,color.getX(i)*k,color.getY(i)*k*1.48,color.getZ(i)*k*2.18)
-   uv.push((1245+x*818+152*f)/1536,1-(338-y*319)/1024)
- }
- g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
- mesh.material=clothing.pants??=new T.MeshStandardMaterial({map:weave,vertexColors:true,roughness:.99})
-}
-const patch=[[275,427,186,62],[46,293,19,151],[222,339,194,137],[255,373,214,106],[81,309,69,166],[243,461,206,31]]
-// One continuous fleece or shirt, including the shoulders. The front panel,
-// side and sleeves use different regions of the same cloth.
-function garment(id,w,d,arm){
- const xyz=[],uv=[],rgb=[],idx=[]
- const [px,py,rx,ry]=patch[id],n=64
- const jacket=id===1||id===4
- const length=jacket?.474:id===2?.262:.208
- const r=id===0?.104:jacket?.093:.08
- const rows=arm?[
-   [-length+.001,r*.7,r*.7,0,.52],[-length,r*.91,r*.95,0,.65],[-length+.01,r*1.04,r*1.04,0,.89],
-   [-length+.023,r*1.02,r*1.05,0,.81],[-length*.69,r*1.04,r*1.08,0,.93],
-   [-length*.52,r*1.05,r*1.06,0,.88],[-.083,r*1.15,r*1.26,0,1],
-   [-.032,r*1.12,r*1.2,0,1],[.019,r*.96,r*1.03,0,.96],
-   [.044,r*.64,r*.75,0,.96],[.054,r*.03,r*.03,0,.93]
- ]:[
-   [.823,w*.78,d*.75,0,.62],[.841,w*.94,d*.934,0,.88],[.862,w*.968,d*.972,0,.97],
-   [.884,w*.936,d*.934,.006,.88],[.924,w*.941,d*.98,.006,.96],[1.03,w*.974,d,.014,.99],
-   [1.124,w*.963,d*.98,.012,1],[1.232,w*.99,d*.988,.007,1],
-   [1.3,w,d*.952,.005,.99],[1.361,w*.989,d*.812,0,.98],[1.389,w*.88,d*.732,0,.97],
-   [1.429,.142,.118,0,.88],[1.445,.113,.1,-.002,.7],[1.447,.076,.073,0,.44]
- ]
- const y0=rows[0][0],y1=rows.at(-1)[0]
- for(let j=0;j<rows.length;j++){
-   const [y,wide,deep,offset,lum]=rows[j],t=(y-y0)/(y1-y0)
-   for(let i=0;i<=n;i++){
-     const a=PI*(2*i/n-1),s=sin(a),c=cos(a)
-     const fold=.0043*sin(a*12+sin(7*t)+id)*sin(PI*t)+.0027*sin(21*a-t*3+id)
-     const dx=s*(wide+fold),dz=c*(deep+fold)+offset
-     xyz.push(dx,y+sin(a*4+id+3*t)*(arm?.003:.004*(1-step(.86,1,t))),dz)
-     const f=1-step(-.23,.14,c)
-     let u,v
-     if(arm){
-       u=px+rx*sin(a*.86)
-       v=py+ry*(1-2*t)
-     }else{
-       const yTex=1-t
-       const frontU=256+max(-244,min(244,s*245*(1.07-.37*step(.85,1,t))))
-       const frontV=mix(id===3?17:id===4?60:52,494,yTex)
-       u=mix(frontU,px+s*rx,f)
-       v=mix(frontV,py+ry*(1-2*t),f)
-     }
-     uv.push((id%3*512+u)/1536,1-(Math.floor(id/3)*512+v)/1024)
-     const k=lum*(1.01+fold*12)*(arm?.94:1)
-     rgb.push(k,k,k)
-     join(idx,0,i,j,n+1)
-   }
- }
- const g=new T.BufferGeometry()
- for(const [key,data,size] of [['position',xyz,3],['uv',uv,2],['color',rgb,3]])g.setAttribute(key,new T.Float32BufferAttribute(data,size))
- // Garment rows run from bottom to top.
- g.setIndex(idx.reverse());g.computeVertexNormals()
- return g
-}
-export function dress(parent,id,w,d,arm=false){
- const key=id*2+Number(arm)
- const geometry=clothing[key]??=garment(id,w,d,arm)
- const material=clothing.material??=new T.MeshStandardMaterial({map:weave,vertexColors:true,roughness:.96})
- const m=new T.Mesh(geometry,material)
- m.castShadow=m.receiveShadow=true;parent.add(m)
 }
