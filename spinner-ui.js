@@ -23,7 +23,7 @@ function specimen(f){
    '<circle cx="'+(pike?226:194)+'" cy="45" r="6" fill="#ffd675" stroke="#53553a"/><circle cx="'+(pike?227:195)+'" cy="45" r="3" fill="#1e2822"/></svg>'
 }
 export function fishingUI(api){
- const {panel,tone,save,ctx,close,notify,read,write}=api
+ const {panel,tone,save,ctx,close,read,write}=api
  let held=false,side=0,lift=false,round=null,lastBait,comment='',until=0
  const ui=document.createElement('div')
  ui.id='spin';ui.hidden=true
@@ -59,7 +59,7 @@ export function fishingUI(api){
  }
  function release(){held=false;round?.release()}
  function quit(){
-   save();clear();round=null;ui.hidden=true;close()
+   save();clear();round=null;ui.hidden=true;until=0;close()
  }
  el('leaveRod').onclick=quit
  el('clutch').oninput=e=>{if(round)round.log.brake=+e.target.value/100}
@@ -109,11 +109,12 @@ export function fishingUI(api){
    if(!round||round.site!==L.spot||round.log!==L)round=new Spin(L,s.player,api.random,easy)
    if(round.phase==='empty'||round.phase==='landed'){round.ready('');round.streak=0}
    clear();api.set(round);ui.hidden=false
+   round.savedLosses=L.losses
    el('spot').textContent=round.water.name
    el('wind').textContent='Ветер '+(round.wind<0?'← ':'→ ')+Math.abs(round.wind).toFixed(1)+' м/с'
    el('clutch').value=L.brake*100
    el('boxBtn').innerHTML=drawing(L.slot)+'<span>'+round.bait.name+'</span>'
-   if(ctx().tease&&until<=0&&L.slot<2){
+   if(ctx().tease&&until<=0&&L.slot<2&&L.casts===0){
      comment=(s.player===1?'Чих':'Андрей')+' · '+(L.slot?'На пятёрку? Четвёрка обидится.':'Мепс четвёрка. Если не клюёт — пятёрка. Потом опять четвёрка.')
      until=4.8
    }
@@ -145,7 +146,7 @@ export function fishingUI(api){
    }
    until-=dt
    if(phase!==m.phase){
-     if(m.phase==='empty')save()
+     if(m.phase==='empty'||m.log.losses!==m.savedLosses&&m.phase==='ready'){m.savedLosses=m.log.losses;save()}
      if(m.phase==='bite')tone(380,.15,.14,1140)
      if(phase==='flight')tone(330,.22,.07,64)
      if(m.phase==='snag'||m.phase==='empty')tone(190,.32,.07,60)

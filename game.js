@@ -970,7 +970,7 @@ function sleep(){
  }
  const last=state.day===6
  const [x,z]=bed(id)
- const yesterday={day,catch:catchReport(),soup:state.soup,reply:state.retort,anecdote:state.anecdote}
+ const yesterday={day,catch:catchReport(),soup:state.soup,reply:state.retort}
  const tomorrow=()=>start({...progress,yesterday,bonds:state.bonds,player:id,day:day+1,x,z,yaw:roomB(id)?2.05:-1.85})
  panel(room(id)+(roomB(id)?' · 01:45 → 04:00':' · 01:45'),'Перед сном',
    body+'<small>'+(last?'Завтра домой.':'Завтра — «'+titles[day+1]+'».')+'</small>',
@@ -986,25 +986,38 @@ function anchor(isRock){
 const pellet=group()
 blob(0,0,0,.052,.052,.052,0xecc775)
 flush(pellet)
+function rangeConditions(m){
+ const hits=m.down.filter(Boolean).length
+ m.travel=.265+.035*hits
+ m.drift=prefs.easy?0:[.31,-.42,.51][hits]
+ m.drop=prefs.easy?0:4.905*m.travel*m.travel
+ m.elevation=prefs.easy?0:.36
+ $('#score').textContent=prefs.easy?(touch?'Коснись банки':'Клик по банке или E при совпадении'):
+   'Снос '+(m.drift>0?'→':'←')+' '+Math.round(abs(m.drift)*100)+' см · Падение '+Math.round(m.drop*100)+' см'+(innerHeight<520?' · Бери выше и против ветра':'')
+ $('#hint').textContent=prefs.easy?'Целься в банку.':'Бери выше и против ветра. Высота банки 40 см. '+(touch?'Коснись точки прицеливания.':'Клик или E. Высота прицела ↑ ↓.')
+}
 function shootGame(){
  match={shoot:true,phase:0,aim:7.95,down:[false,false,false],flight:0,misses:0,pending:[]}
  setMode('minigame')
  $('#reticle').hidden=false
  $('#barname').textContent='Банки · 0 из 3'
- $('#score').textContent=touch?'Коснись банки':'Клик по банке или E, когда прицел на цели'
+ rangeConditions(match)
  $('#tips').hidden=false
  $('#use').textContent='Выстрел'
 }
-function shoot(x=match.aim,y=Y+1.6){
+function shoot(x=match.aim,y=Y+1.6+match.elevation){
  const m=match
  if(m.flight>0){
    // A second touch can arrive before the first pellet lands on slower GPUs.
    if(arguments.length&&m.pending.length<2)m.pending.push([x,y])
    return
  }
- m.aim=cl(x,5.87,10.03);m.height=cl(y,Y+.72,Y+2.36)
- m.target=cans.findIndex((can,i)=>!m.down[i]&&abs(x-can.position.x)<.26&&abs(y-Y-1.6)<.33)
- m.flight=.32
+ m.aim=cl(x,5.62,10.28);m.height=cl(y,Y+.72,Y+2.56)
+ const impact=m.aim+m.drift,h=m.height-m.drop
+ m.target=cans.findIndex((can,i)=>!m.down[i]&&abs(impact-can.position.x)<(prefs.easy?.26:.19)&&abs(h-Y-1.6)<(prefs.easy?.33:.24))
+ const nearest=cans.filter((_,i)=>!m.down[i]).sort((a,b)=>abs(a.position.x-impact)-abs(b.position.x-impact))[0]
+ m.miss=abs(h-Y-1.6)>.23?(h>Y+1.6?'Бери ниже':'Бери выше'):impact>nearest.position.x?'Бери левее':'Бери правее'
+ m.flight=m.travel
  tone(420,.12,.064,87)
 }
 function shootTick(){
@@ -1014,12 +1027,14 @@ function shootTick(){
    if(m.flight<=0){
      if(m.target<0){
        m.misses++
-       $('#barname').textContent=prefs.tease?pick(['Да, вообще мимо. Ничего.','Я пока не понял, как целиться.','Банка не пострадала.']):'Мимо! Попробуй ещё раз.'
+       $('#barname').textContent=!prefs.easy?m.miss+' · Промахов '+m.misses:prefs.tease?pick(['Да, вообще мимо. Ничего.','Я пока не понял, как целиться.','Банка не пострадала.']):'Мимо! Попробуй ещё раз.'
      }else{
        m.down[m.target]=t;tone(1150,.18,.091,475)
        const hits=m.down.filter(Boolean).length
        $('#barname').textContent='Банки · '+hits+' из 3'
+       if(hits<3)rangeConditions(m)
        if(hits===3){
+         state.shots=3+m.misses
          match=null
          interview(()=>next('Все банки сбиты. Промахов за турнир — '+m.misses+'.'))
        }
@@ -1028,7 +1043,8 @@ function shootTick(){
  }else{
    if(m.pending.length){shoot(...m.pending.shift());return}
    m.phase+=dt*(prefs.easy?.77:1.28)
-   m.aim=7.95+1.62*sin(m.phase)
+   m.aim=7.95+(prefs.easy?1.62:2)*sin(m.phase)
+   if(!prefs.easy)m.elevation=cl(m.elevation+dt*.72*(aKey('ArrowUp','KeyW')-aKey('ArrowDown','KeyS')),0,.89)
  }
 }
 function minigame(name,n,end,speed=2){
@@ -1108,7 +1124,7 @@ function catchReport(){
 function supper(meal,joke){
  const d=state.day,me=state.player
  const [a,b,c,e]=evening[d]
- const recap=d===1?catchReport():d===4&&state.soup==='smoky'?'Все по очереди пробуют картошку с дымком.':''
+ const recap=d===1?catchReport():d===4&&state.shots?'Три банки за '+state.shots+' выстр. '+(state.soup==='smoky'?'Все по очереди пробуют картошку с дымком.':''):''
  const chat=prefs.tease?'<div class="exchange"><b>'+a+'</b>'+b+'<b>'+c+'</b>'+e+'</div>':''
  const speaker=[1,0,2,5,3,0,2][d]
  const other=speaker===me?(me===5?4:5):speaker
@@ -1298,7 +1314,7 @@ function updateHud(){
  const hour=clockHour()
  $('#day').textContent=(state.free?'Шалозеро':(state.replay?'Эпизод ':'День ')+(state.day+1)+' / 7')+' · '+String(Math.floor(hour)%24).padStart(2,'0')+':'+String(Math.round(hour%1*60)).padStart(2,'0')
  $('#day').textContent+=' · '+crew[state.player].name
- $('#mission').textContent=name;$('#hint').textContent=desc
+ $('#mission').textContent=name;if(!match?.shoot)$('#hint').textContent=desc
  $('#dist').textContent=Math.round(len)+' м'
  $('#agenda').hidden=mode==='minigame'&&!!(match?.fish||match?.tug)
  $('#aim').hidden=state.free||len<radius()||mode==='minigame'
@@ -1449,9 +1465,10 @@ function stepScene(){
    const start=new V(7.95+(match.aim-7.95)*.18,Y+1.61,.77)
    sling.position.copy(start);sling.position.y-=.53
    if(pellet.visible){
-     const u=1-match.flight/.32
+     const u=1-match.flight/match.travel
      pellet.position.copy(start).lerp(new V(match.aim,match.height,-2.36),u)
-     pellet.position.y+=.36*sin(u*pi)
+     pellet.position.x+=match.drift*u*u
+     pellet.position.y+=prefs.easy?.36*sin(u*pi):-match.drop*u*u
    }
  }
  cup.visible=at(3,4)&&!!match&&match.phase<4
@@ -1539,13 +1556,13 @@ function stepScene(){
  const dx=pet?x-1.15*fz:patrol.x,dz=pet?z+1.15*fx:patrol.z
  dog.position.set(dx,height(dx,dz)+(patrol.moving||pet?.06:.01)*abs(sin(t*8)),dz)
  dog.rotation.y=pet?state.yaw:patrol.yaw
- dog.rotation.x=pet||patrol.moving?0:.18+.1*sin(t*4)
+ dog.rotation.x=pet||patrol.moving?0:.065+.045*sin(t*4)
  if(at(1,1)&&D(pier)>3){
    const i=trail.findIndex(p=>p[0]<x-2)
    const p=trail[i===-1?trail.length-1:i]
    const a=Math.atan2(p[0]-x,p[1]-z)
    const u=x+sin(a)*3.9,v=z+cos(a)*3.9
-   dog.position.set(u,height(u,v)+abs(sin(8*t))*.09,v)
+   dog.rotation.x=0;dog.position.set(u,height(u,v)+abs(sin(8*t))*.09,v)
    dog.rotation.y=walking>.1?a:a+pi
  }
  gnats.visible=day===3&&n>0&&n<=3&&!prefs.eco
@@ -1624,7 +1641,7 @@ function stepScene(){
     camera.position.set(7.95,Y+1.98,max(2.6,4.0/camera.aspect-2.36))
     camera.lookAt(7.95,Y+1.18,-2.35)
     camera.updateMatrixWorld()
-    const aimPoint=new V(match.aim,Y+1.6,-2.36).project(camera)
+    const aimPoint=new V(match.aim,match.flight?match.height:Y+1.6+match.elevation,-2.36).project(camera)
     $('#reticle').style.left=(aimPoint.x+1)*50+'%'
     $('#reticle').style.top=(1-aimPoint.y)*50+'%'
   }

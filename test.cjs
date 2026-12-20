@@ -59,7 +59,7 @@ function playWeek(id){
        if(n%35===3)stepScene()
        if(!match||match.balance)continue
        if(match.shoot){
-         if(!match.flight&&cans.some((can,i)=>!match.down[i]&&Math.abs(match.aim-can.position.x)<.2))interact()
+         if(!match.flight&&cans.some((can,i)=>!match.down[i]&&Math.abs(match.aim+match.drift-can.position.x)<.15))interact()
        }else if(match.fish){
          const m=match
          if(m.phase==='ready'){angling.release();angling.press()}
@@ -80,10 +80,13 @@ function playWeek(id){
    if(mode==='story'){
      if(document.querySelector('.undergrowth')){
        const find=selector=>document.querySelector('.undergrowth '+selector+':enabled')
+       find('.needle').click()
+       if(!document.querySelector('#basket').textContent.includes('Мусор 1'))fail('sorting')
+       clickFirst()
        for(let k=0;k<3&&document.querySelector('.undergrowth');k++){
          document.querySelectorAll('#plots button')[k].click()
-         while(find('.leaf'))find('.leaf').click()
-         while(find('.cap')||find('.bluefruit'))(find('.cap')||find('.bluefruit')).click()
+         while(mode==='story'&&find('.leaf'))find('.leaf').click()
+         while(mode==='story'&&(find('.cap')||find('.bluefruit')))(find('.cap')||find('.bluefruit')).click()
        }
        if(document.querySelector('.undergrowth'))fail('foraging')
        continue
@@ -105,6 +108,15 @@ function playWeek(id){
    }
    if(mode!=='play')fail('mode')
    if(state.player!==id)fail('role changed')
+   if(state.day>0&&state.stage===0){
+     if(state.yesterday?.day!==state.day-1||!state.bonds?.[friends[0].id])fail('memory')
+     talkTo(friends[0])
+     const yesterday=Array.from(document.querySelectorAll('.actions button')).find(b=>b.textContent==='Помнишь вчера?')
+     if(!yesterday)fail('recall')
+     yesterday.click()
+     if(!document.querySelector('.speech')||document.querySelector('#panel').textContent.includes('undefined'))fail('memory panel')
+     document.querySelector('.actions button:last-child').click()
+   }
    if(state.stage>days[state.day].length&&stage()[0]!==room(id))fail('wrong cabin')
    const p=target()
    if(D(p)>radius())navigate()
