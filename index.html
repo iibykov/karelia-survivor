@@ -144,6 +144,64 @@ input{width:23px;height:23px;accent-color:#ffc861}
 #reticle{position:absolute;width:34px;height:34px;border-radius:50%;border:2px solid #fff9d1;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #1a332f88,inset 0 0 0 1px #1a332f88}
 #reticle:after{content:'';position:absolute;inset:43%;border-radius:50%;background:#ffdf72;box-shadow:0 0 4px #000}
 @media(min-width:1000px){.mini #meters{bottom:108px}}
+#ui.angling{display:none}
+#veil.tackle #panel{width:min(650px,100%);padding:clamp(15px,3vw,30px)}
+.baitGrid,.rigs,.ranking{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:12px}
+.rigs,.ranking{grid-template-columns:repeat(2,1fr)}
+.rigs button,.baitGrid button{border:1px solid #fff3;background:#082c28;color:#fff4db;font-size:14px;padding:8px 4px;position:relative}
+.rigs button.active,.baitGrid button.active{border-color:#f5bd5b;background:#26564e}
+.baitGrid svg{max-width:128px;margin-top:8px;display:block;margin-inline:auto}
+.baitGrid em{position:absolute;top:3px;right:6px;color:#ffdb8d;font-size:11px}
+.rigs span,.baitGrid span{display:block;color:#b6d2c7;font-weight:450;font-size:12px}
+.ranking span{background:#102e27;padding:10px;font-size:14px;border-radius:8px}
+.ranking b{display:block;font-size:13px;color:#d7e6d3}
+.ranking .mine{outline:2px solid #ffca62}
+#panel .fishNote{margin:12px 0;background:#ffffff0b;border-left:3px solid #ffc667;padding:8px 12px;font-size:15px}
+button:disabled{opacity:.52}
+#spin{position:fixed;inset:0;pointer-events:none;color:#fff8e4;font-size:14px}
+#spin button,#spin input{pointer-events:auto}
+#spin button{background:#28564c;color:#fff9e6;font-size:14px;padding:10px}
+#spin .waterInfo,#leaveRod,#reelUI,#depth,#crewTalk{position:absolute;border:1px solid #fff3;border-radius:14px;background:#082f29ed;box-shadow:0 6px 26px #0f332427}
+.waterInfo,#leaveRod{top:14px}
+.waterInfo{left:14px;display:grid;gap:4px;padding:10px 14px}
+#spin #leaveRod{right:14px;padding:6px 15px;font-size:24px}
+#spot,#stageLabel{color:#ffd583;font-size:17px}
+#wind,#readout{font-size:13px;color:#d5e5db}
+#depth{left:14px;top:96px;padding:6px 11px;width:210px}
+#depth svg{display:block;width:100%}
+#crewTalk{top:14px;left:50%;transform:translateX(-50%);padding:8px 14px}
+#reelUI{bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(510px,96%);padding:12px;text-align:center}
+#instruction{margin:3px auto;font-size:14px;color:#fffde8}
+#rodKeys{display:grid;align-items:stretch;grid-template-columns:1fr .55fr 1.5fr .55fr 1fr;gap:5px}
+#spin #windUp{background:#ffcb6e;color:#173b30}
+#spin[data-phase=bite] #windUp,#spin[data-phase=snag] #windUp{background:#ee6c46;color:white}
+#spin #boxBtn{display:flex;flex-direction:column;align-items:center;font-size:11px;padding:0 2px}
+#boxBtn svg{max-width:65px;height:25px}
+#lineBar{height:8px;border-radius:5px;background:#547e77;margin:11px 6px 14px;position:relative}
+#lineBar.fight{background:linear-gradient(to right,#798a90 16%,#66b575 16% 84%,#d76245 84%)}
+#lineBar.net{background:linear-gradient(to right,#798a90 26%,#66b575 26% 74%,#798a90 74%)}
+#lineBar b{position:absolute;width:5px;height:18px;top:-5px;border-radius:2px;background:#fff0ac}
+#dragLabel{display:flex;align-items:center;justify-content:center;gap:12px;font-size:13px;margin-top:7px;color:#c4dfd6}
+#clutch{width:45%;margin:0}
+@media(max-width:600px){
+.baitGrid{grid-template-columns:repeat(2,1fr)}.baitGrid svg{max-width:85px}
+#depth{top:71px;width:150px;left:7px}#readout{font-size:10px}
+#crewTalk{top:151px;left:7px;transform:none;font-size:12px}
+.waterInfo{top:7px;left:7px;padding:6px 9px}
+#reelUI{padding:9px 6px}#spin button{font-size:12px;padding:7px 4px}#rodKeys{gap:3px}
+#instruction{font-size:12px}#spin #boxBtn{font-size:10px}
+}
+@media(max-height:520px) and (min-width:601px){
+#depth{top:85px;left:7px;width:151px}#readout{font-size:10px}
+.waterInfo{left:7px;top:7px}
+#reelUI{left:auto;right:8px;bottom:6px;transform:none;width:min(410px,63%);padding:5px 9px}
+#instruction,#spin button{font-size:12px}#dragLabel{margin:1px}
+#spin button{padding:5px}#crewTalk{top:8px;left:55%;font-size:12px}
+}
+.weatherRow{display:flex;gap:4px}.weatherRow button{background:#082c28;color:#fff4db;font-size:13px;padding:7px;flex:1}
+.weatherRow .active{color:#ffce73;outline:1px solid #ffce73}
+.tackle .actions button{font-size:14px;padding:11px 15px}
+.tackle button span{text-wrap:balance}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>

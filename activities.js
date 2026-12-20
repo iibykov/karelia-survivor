@@ -85,33 +85,3 @@ export function campGames({panel,resume,next,tone,story}){
  }
  return {kitchen,divide,mushrooms}
 }
-
-// The fish pulls in bursts. A tap reels in some line, resting reduces tension.
-export function fishingRound(random){
- return {fish:true,phase:0,value:0,waiting:1.55+random()*2,hooked:false,remaining:100,
-   reset(text){
-     this.message=text;this.phase=0;this.value=0;this.hooked=false
-     this.remaining=100;this.waiting=1.5+random()*1.8
-   },
-   tap(){
-     if(!this.hooked){
-       if(this.phase<this.waiting){this.reset('Рано! Жди, пока поплавок нырнёт.');return 'miss'}
-       this.hooked=true;this.value=.32;this.phase=0
-       return 'hook'
-     }
-     this.value+=.22
-     if(this.value>1){this.reset('Сошла! Дай леске ослабнуть.');return 'miss'}
-     this.remaining-=13
-     return this.remaining<=0?'win':'reel'
-   },
-   tick(dt){
-     this.phase+=dt
-     if(!this.hooked){
-       this.biting=this.phase>=this.waiting
-       if(this.phase>this.waiting+1.65)this.reset('Ушла. Ждём следующую…')
-     }else{
-       this.value=Math.max(.08,this.value-dt*(.33+.13*Math.cos(this.phase*3)))
-     }
-   }
- }
-}

@@ -37,10 +37,16 @@ function playWeek(id){
  let visits=Array(7).fill(0),rounds=0
  for(let j=0;j<175;j++){
    if(mode==='finish')return {visits,rounds,topics}
+   if(mode==='tackle'){
+     const first=document.querySelector('.actions button')
+     if(!first||first.disabled)fail('tackle')
+     first.click()
+     continue
+   }
    if(mode==='minigame'){
      rounds++
      let n=0
-     while(mode==='minigame'&&n++<1700){
+     while(mode==='minigame'&&n++<9000){
        dt=.04;t+=dt
        keys={}
        if(match.balance){
@@ -54,11 +60,20 @@ function playWeek(id){
        if(match.shoot){
          if(!match.flight&&cans.some((can,i)=>!match.down[i]&&Math.abs(match.aim-can.position.x)<.2))interact()
        }else if(match.fish){
-         if(match.hooked?match.value<.47:match.biting)interact()
+         const m=match
+         if(m.phase==='ready'){angling.release();angling.press()}
+         if(m.phase==='charge'&&m.power>.74)angling.release()
+         if(m.phase==='retrieve'||m.phase==='fight'){
+           const wind=m.phase==='retrieve'?m.depth>Math.min(1.62,m.bottom-.34):m.tension<.65
+           if(wind)angling.press();else angling.release()
+         }
+         if(m.phase==='bite'&&m.timer>.42||m.phase==='snag'&&m.timer>.5||m.phase==='net'&&Math.abs(m.fishSide)<.27){
+           angling.release();angling.press();angling.release()
+         }
        }else if(Math.abs(match.value-match.center)<.112)interact()
      }
      keys={}
-     if(n>=1700)fail('mini')
+     if(n>=9000)fail('mini')
      continue
    }
    if(mode==='story'){

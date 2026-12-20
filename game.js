@@ -1,5 +1,8 @@
+import {fishingScene} from './boat.js'
 import {collection,keepsakes,postcard} from './journal.js'
-import {campGames,fishingRound} from './activities.js'
+import {fishingUI} from './spinner-ui.js'
+import {waters,fishingBook} from './spinning.js'
+import {campGames} from './activities.js'
 import {stories,evening,detours,greetings,personal,tableTalk,nightA,reports,onTheWay} from './stories.js'
 import {atmosphere} from './atmosphere.js'
 import {surroundings} from './sound.js'
@@ -343,7 +346,7 @@ function animateMan(m,phase,amount,carry=false,sit=false){
   const a=sin(phase+i*pi)*amount
   feet[i].rotation.x=sit?-1.42:a*.62
   knees[i].rotation.x=sit?1.38:Math.max(0,cos(phase+i*pi))*.58*amount
-  hands[i].rotation.x=carry?-1.35:sit?-.71+.07*sin(t+i):-.55*a-.08+.046*sin(t*2+i+id)
+  hands[i].rotation.z=0;hands[i].rotation.x=carry?-1.35:sit?-.71+.07*sin(t+i):-.55*a-.08+.046*sin(t*2+i+id)
  }
 }
 let hero,friends
@@ -391,6 +394,18 @@ for(let s of [-1,1]){
 }flush(bear);bear.visible=false
 function skiff(c){
  const obj=group()
+ for(const sign of [-1,1]){
+   bar([sign*.753,.62,-1.86],[sign*.753,.62,1.63],.033,0x684b32)
+   box(sign*.753,.62,1.55,.105,.044,.65,0xaf8655)
+   for(let i=0;i<12;i++)cy(sign*.88,.63,-1.88+i*.319,.015,.02,0xd8d6bd,5)
+   box(sign*.64,.21,-.78,.09,.11,3.25,wood)
+   box(sign*.72,.41,-.04,.04,.32,3.7,0x484f43)
+ }
+ for(let i=0;i<8;i++)box(-.6+i*.17,.21,-.1,.156,.036,3.5,0x846146)
+ box(-.43,.34,-.77,.45,.21,.53,0x3b5953)
+ box(-.43,.46,-.77,.47,.056,.55,0xd8cb9d)
+ cy(.41,.37,-.7,.18,.31,0x93a0a5,12)
+ cy(.41,.53,-.7,.16,.018,0x192a34,12)
  box(0,.08,0,1.52,.23,3.99,c)
  for(let i of [-1,1]){
  box(i*.81,.32,-.13,.095,.58,3.91,c,0,0,-i*.18);box(i*.866,.6,-.13,.113,.07,3.91,light)
@@ -419,20 +434,13 @@ for(let i=0;i<160;i++){const z=1.85+rand()*9,side=rand()<.5?1:-1
 flush(waves,false,unlit)
 const cup=group()
 cy(0,0,0,.088,.25,0xf5ebd6,10,1.35);cy(0,.12,0,.116,.042,0x414574);flush(cup)
-const cans=[],sling=group(),rod=group()
+const cans=[],sling=group()
 for(let i=0;i<3;i++){cy(0,0,0,.14,.4,[0xbb3726,0xffbf33,0x397c7f][i],10);cy(0,.21,0,.14,.025,0xdedacc,10);cy(0,0,0,.145,.12,cream);let c=flush();c.position.set(6.6+i*1.35,Y+1.6,-2.36);cans.push(c)}
 box(8,Y+1.35,-2.36,4.4,.11,.44,0x89583b)
 for(let x of [6.13,9.87])box(x,Y+.68,-2.36,.1,1.36,.12,0x765533)
 flush()
 bar([0,0,0],[0,.32,0],.048,wood);for(let s of [-1,1]){bar([0,.27,0],[s*.18,.55,0],.04,wood);bar([s*.18,.55,0],[0,.47,.29],.013,iron)}flush(sling)
-bar([.31,1.25,.04],[.7,2.4,2.7],.027,0x64472c)
-bar([.7,2.4,2.7],[.82,-.4,5.25],.006,0xfff8dd)
-cy(.82,-.38,5.25,.08,.28,red)
-flush(rod)
-const catchFish=group()
-blob(0,0,0,.18,.16,.53,0x97ac87);cy(0,0,-.55,.18,.31,0xc17b35,5,.05,pi/2)
-for(let q of [-1,1])blob(q*.113,.045,.32,.034,.034,.034,0x141d18)
-flush(catchFish)
+const renderSpinning=fishingScene({scene,bar,blob,box,cy,flush,group,animateMan})
 for(let i=0;i<120;i++){
  const a=rand()*50-25
  blob(61+a,height(61+a,-166+a*.15)+.04,-166+a*.15+(rand()-.5)*1.46,.3+rand()*.3,.13,.31,pick([0x77705f,0x524737,0x8c8167]))
@@ -452,35 +460,23 @@ function berryGame(){
  }
 }
 const {kitchen,divide,mushrooms}=campGames({panel,resume,next,tone,story})
+const angling=fishingUI({
+ panel,tone,save:checkpoint,read,write,random:rand,
+ ctx:()=>({state,crew,touch,easy:prefs.easy}),
+ move:w=>changePosition([w.x,w.z],w.yaw),
+ anchor:rock=>{if(prefs.sound){anchorAudio?.pause();anchorAudio=new Audio(sounds[rock?0:1]);anchorAudio.play().catch(()=>{})}},
+ set:m=>{match=m;walking=0;if(m)setMode('minigame')},
+ home:()=>{match=null;interview(()=>next())},
+ close:()=>{match=null;if(state.fishing)title();else resume()}
+})
 function goFish(){
- match=fishingRound(rand)
- setMode('minigame')
- fishTick()
+ walking=0
+ angling.box()
 }
-function fishTick(){
- const m=match,was=m.biting
- m.tick(dt*(prefs.easy&&!m.hooked?.67:1))
- if(m.biting&&!was&&!m.hooked)tone(760,.19,.09,1280)
- $('#tips').hidden=false
- $('.zone').style.left='0%'
- $('.zone').style.width=m.hooked?'77%':'100%'
- $('.hand').style.left=100*m.value+'%'
- $('#barname').textContent=m.hooked?(m.value>.77?'Стой! Леска натянута':'Подматывай по чуть-чуть'):m.biting?'Клюёт! Подсекай!':m.message||'Жди, пока поплавок нырнёт'
- $('#score').textContent=m.hooked?'До лодки '+(m.remaining*.1).toFixed(1)+' м · натяжение '+Math.round(m.value*100)+'%':'При поклёвке '+(touch?'нажми ладонь':'жми E или пробел')
- $('#use').textContent=(touch?'':'E · ')+(m.hooked?'Подмотать':'Подсечь')
-}
-function reel(){
- const result=match.tap()
- if(result==='win'){
-   match=null
-   const fish=pick(['Окунь','Судак','Щука']),grams=320+Math.floor(rand()*133)*10
-   state.catchCount=(state.catchCount||0)+1
-   state.record=Math.max(grams,state.record||0)
-   checkpoint()
-   panel('Улов · '+state.catchCount+' шт. · Рекорд '+state.record+' г',fish+' · '+grams+' г',
-     '<p>'+(state.player===1?'Ребята всё ещё ищут камни, а у тебя уже рыба.':'Пока ты выбирал место, Андрей уже поймал ещё две.')+' К вечеру будет что жарить.</p>',
-     [['Пора домой',()=>interview(()=>next())],['Ещё заброс',goFish]])
- }else tone(result==='miss'?130:530,.13,.06,result==='miss'?63:690)
+function weekend(){
+ const w=waters[0]
+ state={...progress,day:1,stage:4,x:w.x,z:w.z,yaw:w.yaw,aboard:true,replay:true,fishing:true,afterFish:fishingBook(prefs.player)}
+ cast(prefs.player);cameraYaw=state.yaw;goFish()
 }
 function towGame(){
  match={balance:true,tug:true,lean:0,vel:0,held:0,side:0,stay:0,original:{...state},
@@ -546,7 +542,7 @@ const gpsTrail=trail.slice(1,-1),boatway=[[-176,-62],[-264,-143],[-327,-360],[-3
 const titles=['Двести кило до берега','Брякнуло!','Один сап на всех','Кто здесь пилит дрова?','Миланская коллекция','Живой буксир','Последний «Пикник»']
 const days=[
  [['Станчек привёз сейф','Всем вместе спустить его к лодкам. Подойди к сейфу.',[-2.8,-3.6],'Поднять сейф'],['Держим ровно','Идите по тропе вместе с Чихом.',[-65,-28],'Поменять хват'],['Поворот к воде','Пронести сейф мимо поворота. Береги сапоги!',pier,'Установить на берегу']],
- [['Завтрак у тента','Заодно взять спиннинги.',stove,'Собрать снасти'],['К лодкам','Тайга знает дорогу.',pier,'Выйти на озеро'],['Якорь вместо эхолота','Проверь дно на подходе к месту ловли.',[-312,-662],'Опустить якорь'],['Ещё немного к северу','Попробуй на месте первого улова.',bay,'Проверить дно'],['На камнях','Подсекай, когда поплавок дёрнется.',bay,'Забросить'],['Уха сама не сварится','Вернуться к узкому проходу у лагеря.',launch,'Выйти из лодки']],
+ [['Завтрак у тента','Заодно взять спиннинги.',stove,'Собрать снасти'],['К лодкам','Тайга знает дорогу.',pier,'Выйти на озеро'],['Якорь вместо эхолота','Проверь дно на подходе к месту ловли.',[-312,-662],'Опустить якорь'],['Ещё немного к северу','Попробуй на месте первого улова.',bay,'Проверить дно'],['На камнях','Выбери спиннинг, блесну и направление.',bay,'Забросить'],['Уха сама не сварится','Вернуться к узкому проходу у лагеря.',launch,'Выйти из лодки']],
  [['Все на озеро','Один сап, желающих шестеро.',pier,'Отчалить'],['Западный пляж','Пройти через залив и повернуть на запад.',beachWater,'Достать сап'],['Места хватит!','Собрать всю компанию на одной доске.',beachWater,'Удержать равновесие'],['Обратно к лагерю','На этот раз в лодке.',launch,'Причалить']],
  [['Сладкое кончилось','Найди Ржавого у машин.',[-4,-3.3],'Пойти за черникой'],['Жара и комары','За ягодами по боровине.',[77,-83],'Набрать черники'],['Ещё один стакан','Лес становится гуще. Чих просится домой.',[143,-203],'Собрать ягоды'],['Кто-то пилит дрова?','До ближайшей деревни километров двадцать.',[168,-277],'Прислушаться'],['Все вместе','Не отстаём. Вывести ребят к ручью.',[61,-166],'Помочь Чиху'],['Знакомая тропа','Выйти к повороту на лодки.',[-89,-53],'Свистнуть ребятам']],
  [['Турнир с рогаткой','Найти жестяные банки у бочки.',[6,-1.7],'Прицелиться'],['Грибное место','Проверь, что растёт у туалета.',[-2,-12.7],'Собрать лисички'],['Чистая вода кончилась','Набрать воды у лодок. На кухне её вскипятим.',pier,'Набрать воды'],['Дымовая завеса','Сварить суп, пока все меняются местами.',stove,'Готовить суп']],
@@ -593,9 +589,10 @@ function setMode(m){
    camera.fov=56;camera.updateProjectionMatrix()
    $('#zoom').value=56;$('#photobar').hidden=true
  }
+ $('#ui').classList.toggle('angling',!!match?.fish)
  $('#reticle').hidden=!match?.shoot
  $('.track').hidden=!!match?.shoot
- mode=m;$('#roads').hidden=m!=='drive';$('#lean').hidden=!(m==='minigame'&&match?.balance);$('#ui').hidden=!['play','minigame'].includes(m);$('#veil').hidden=m==='drive'||m==='photo'||!$('#ui').hidden;$('#veil').className=m==='title'?'title':''
+ mode=m;$('#roads').hidden=m!=='drive';$('#lean').hidden=!(m==='minigame'&&match?.balance);$('#ui').hidden=!['play','minigame'].includes(m);$('#veil').hidden=m==='drive'||m==='photo'||!$('#ui').hidden;$('#veil').className=m
  $('#meters').hidden=m!=='minigame';$('#touch').hidden=!touch||!!match?.balance;$('#stick').hidden=m==='minigame';$('#ui').classList.toggle('mini',m==='minigame');$('#legend').hidden=touch
  keys={};drag=null;resetStick();if(m!=='play')stopAuto()
 }
@@ -709,17 +706,18 @@ function choose(ret=title,playing=false){
  }
 }
 function title(){
+ angling.reset()
  state={...progress};cast(prefs.player)
  match=null;journey=null
 
  let saved=read('save',null),opts=[]
  if(saved&&saved.day<7)opts.push(['Продолжить · '+(saved.day+1)+' день',()=>start(saved)])
  opts.push([saved&&saved.day<7?'Новая поездка':'В лагерь',()=>{if(saved&&saved.day<7)panel('Сначала','Новая поездка?','<p>Текущее сохранение заменится после старта.</p>',[['Начать',intro],['Назад',title]]);else intro()}],['Заезд через Пудож',()=>{let save=read('save',null);if(save&&save.day<7)panel('Сначала','Новая поездка?','<p>Прежнее сохранение заменится после начала недели.</p>',[['Поехали',pudozh],['Назад',title]]);else pudozh()}],['Настройки',()=>settings(title)])
- opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()])
+ opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['Свободная рыбалка',weekend],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()])
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.0 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.5 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -782,7 +780,7 @@ function pause(){
  panel('День '+(state.day+1)+' из 7',titles[state.day],'<p>'+help()+'</p><small>'+(state.replay?'Отдельный день. Основное сохранение не изменится.':storage?'Игра сохраняется после каждого задания в этом браузере.':'Хранилище браузера недоступно. Прогресс живёт до закрытия страницы.')+'</small>',[['Продолжить',resume],['Сменить героя',()=>choose(pause,true)],['Поговорить',()=>company(pause)],['Настройки',()=>settings(pause)],['К цели',()=>{resume();navigate()}],['Дневник',()=>journal(pause)],['Открытка',photo],['В начало дня',restartDay],['Главное меню',title]],'pause')
 }
 function resume(){setMode('play');updateHud()}
-function start(save){roadChat=null;match=null;walking=0;scattered=null;state={...save};cast(save.player??prefs.player);camTilt=.26;cameraYaw=state.yaw;chime();checkpoint();resume();notify(state.free?'Свободная прогулка · В паузе есть выбор места и времени.':state.replay?'Отдельный день · Сохранение недели не изменится.':'Ориентир — золотой ромб. '+(touch?'Кнопка «Идти» ведёт к нему.':'Нажми F, чтобы добраться до него.'),5)}
+function start(save){angling.reset();roadChat=null;match=null;walking=0;scattered=null;state={...save};cast(save.player??prefs.player);camTilt=.26;cameraYaw=state.yaw;chime();checkpoint();resume();notify(state.free?'Свободная прогулка · В паузе есть выбор места и времени.':state.replay?'Отдельный день · Сохранение недели не изменится.':'Ориентир — золотой ромб. '+(touch?'Кнопка «Идти» ведёт к нему.':'Нажми F, чтобы добраться до него.'),5)}
 function checkpoint(){if(!state.free&&!state.replay)write('save',state);stopAuto()}
 function changePosition(p,yaw=state.yaw){state.x=p[0];state.z=p[1];state.yaw=yaw;cameraYaw=yaw}
 let roadChat=null
@@ -986,7 +984,7 @@ function supper(meal,joke){
   [...choices,['Поговорить с ребятами',()=>company(back)],['К хижинам',()=>next()]])
 }
 function interact(){
- if(mode==='minigame'){if(match.shoot){shoot();return}if(match.fish){reel();return}if(match.balance){match.side=match.lean>0?-1:1;match.held=.22}else hit();return}
+ if(mode==='minigame'){if(match.shoot){shoot();return}if(match.fish){angling.press();return}if(match.balance){match.side=match.lean>0?-1:1;match.held=.22}else hit();return}
  if(mode!=='play')return
  if(D(target())>radius()){
   if(nearDog()){earn('dog');notify('Тайга виляет хвостом.');tone(190,.16,.12,80);return}
@@ -1116,6 +1114,12 @@ onkeydown=e=>{
   if(e.code==='Space'){e.preventDefault();$('#snap').click()}
   return
  }
+ if(mode==='tackle'){if(e.code==='Escape')angling.quit();return}
+ if(match?.fish&&mode==='minigame'){
+   if(e.code==='Escape')angling.quit()
+   else {keys[e.code]=1;angling.key(e)}
+   return
+ }
  if(e.code==='Escape'){
   if(['chapters','stroll','journal','choose'].includes(mode)){$('.actions button:last-child').click();return}
   if(mode==='play')pause()
@@ -1133,8 +1137,8 @@ onkeydown=e=>{
  if(e.code==='KeyP')photo()
  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code))stopAuto()
 }
-onkeyup=e=>delete keys[e.code]
-onblur=()=>{keys={};resetStick();if(mode==='play')pause()}
+onkeyup=e=>{delete keys[e.code];if(match?.fish&&['KeyE','Enter','Space'].includes(e.code))angling.release()}
+onblur=()=>{keys={};angling.clear();resetStick();if(mode==='play')pause()}
 function nearestFriend(){
  let best=null,limit=2.9
  for(const f of friends){
@@ -1179,6 +1183,8 @@ const hours=[
  [10,12,14,15,16,18],[9,11,13,17],[9,14,18,21],[10,14,19]
 ]
 function clockHour(){
+ if(state.fishing)return state.afterFish.hour??20.25
+ if(at(1,4))return 20.25
  if(state.free)return state.hour
  return hours[state.day][state.stage]??(state.stage===days[state.day].length?22.6:25.75)
 }
@@ -1236,7 +1242,7 @@ function stepScene(){
  const {x,z,day,stage:n,aboard}=state
  const intro=mode==='title'||mode==='finish'||mode==='settings'&&back==='title'
  const y=aboard?0:height(x,z),carrying=day===0&&n>=1&&n<=2,hunt=day===3&&n>0&&n<6
- const skyState=weather.update(intro?-1:day,intro?(mode==='finish'?8:19.8):clockHour(),dt,t,intro?0:x,intro?0:z,(state.rain||day===4&&n<4)&&!intro?.92:0)
+ const skyState=weather.update(intro?-1:day,intro?(mode==='finish'?8:19.8):clockHour(),dt,t,intro?0:x,intro?0:z,(state.rain||state.fishing&&state.afterFish.rain||day===4&&n<4)&&!intro?.92:0)
  const {rain,night,dusk}=skyState
  glass.opacity=.87*dusk
  lamp.intensity=4+dusk*17
@@ -1279,22 +1285,6 @@ function stepScene(){
  }else hero.rotation.x=0
  cord.visible=towing
  waves.visible=aboard&&walking>.1&&!at(2,2);waves.position.set(x,.04+.01*cos(t*4),z);waves.rotation.y=state.yaw;waves.scale.z=1+.1*sin(t*6)
- rod.visible=aboard&&day===1&&!at(1,5)&&!state.free
- rod.position.copy(hero.position);rod.position.y-=.34;rod.rotation.y=state.yaw
- rod.rotation.order='YXZ'
- rod.rotation.x=match?.fish?(match.hooked?-.12*match.value:match.biting?.067:.007*sin(t*4)):0
- if(match?.fish){
-   const f=state.yaw
-   rod.position.y=.47+boat.position.y
-   rod.position.x=x-.48*sin(f)
-   rod.position.z=z-.48*cos(f)
- }
- catchFish.visible=!!match?.fish&&match.hooked
- if(catchFish.visible){
-  const reach=2.77+match.remaining*.02
-  catchFish.position.set(x+sin(state.yaw)*reach+cos(state.yaw)*.82,.04+abs(sin(t*4))*.28,z+cos(state.yaw)*reach-sin(state.yaw)*.82)
-  catchFish.rotation.set(t*4,state.yaw,0)
- }
  const shots=!!match?.shoot
  sling.visible=shots
  pellet.visible=shots&&match.flight>0
@@ -1450,22 +1440,18 @@ function stepScene(){
     $('#reticle').style.left=(aimPoint.x+1)*50+'%'
     $('#reticle').style.top=(1-aimPoint.y)*50+'%'
   }
-  else if(match?.fish){
-    const f=state.yaw
-    camera.position.set(x+fx*2.6+fz*max(4,3.5/camera.aspect),2.38,z+fz*2.6-fx*max(4,3.5/camera.aspect))
-    camera.lookAt(x+fx*3.5,.1,z+fz*3.5)
-  }
   else if(at(6,0)&&D(stove)<4.4){camera.position.set(-2.8,Y+2.35,3.8);camera.lookAt(.15,Y+.76,6.45)}
   else if(cup.visible||at(3,4)&&match){camera.position.set(61,height(61,-166)+2.1,-166+max(5.1,3.8/camera.aspect));camera.lookAt(61,height(61,-166)+.57,-166)}
   else {camera.position.set(cx,cy,cz);camera.lookAt(aim)}
  }
+ renderSpinning({m:match?.fish?match:null,hero,friends,boat,tow,state,t,camera,waterMat})
  forest.update(camera)
  updateBanks(camera)
  sky.position.copy(camera.position)
 }
 let last=performance.now(),lastDraw=0,lastMode=''
 function tickRound(){
- if(match.shoot)shootTick();else if(match.tug)towTick();else if(match.fish)fishTick();else if(match.balance)balanceTick();else barTick()
+ if(match.shoot)shootTick();else if(match.tug)towTick();else if(match.fish)angling.tick(dt,keys);else if(match.balance)balanceTick();else barTick()
 }
 function run(now){
  // Still panels need only an occasional background frame. The gameplay clock

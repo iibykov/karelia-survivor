@@ -1,0 +1,190 @@
+
+import {lures,rigs,waters,groundDepth,Spin,scoreFish,fishingBook} from './spinning.js'
+const el=id=>document.getElementById(id)
+const pc=x=>Math.round(x*100)+'%'
+function drawing(i){
+ const item=lures[i]
+ const metal=i<2?'<path d="M37 24 L102 24" stroke="#fff"/><path d="M48 20 Q86 -5 92 16 Q89 35 48 20Z"/><rect x="76" y="21" width="32" height="8" rx="4"/><circle cx="74" cy="13" r="3" fill="#b13b2c"/><circle cx="84" cy="15" r="2" fill="#b13b2c"/>':
+   i===2?'<path d="M31 24 Q52 -6 106 23 Q54 55 31 24Z"/><path d="M56 31 Q66 8 82 18" fill="none" stroke="#fce4bf" stroke-width="3"/>':
+   '<circle cx="36" cy="22" r="12" fill="#979f9c"/><path d="M42 17 Q55 9 99 23 L113 9 L115 36 L99 25 Q55 34 42 27Z"/><path d="M43 18 Q75 -9 64 10" fill="none" stroke="#f9faf8"/>'
+ return '<svg viewBox="0 0 135 46" aria-hidden="true"><g fill="'+item.colour+'" stroke="#203433" stroke-width="1.2"><path d="M17 23H42 M16 20a3 3 0 1 0 .1 .1" fill="none" stroke="#ddd"/>'+metal+
+ (i<3?'<path stroke="#eee" fill="none" stroke-width="1.9" d="M106 24h18q9 -9 -6 -11 M124 24q9 12 -6 12"/><path d="M103 24l16 -7v14z" fill="#e24f2e"/>':'')+'</g></svg>'
+}
+export function fishingUI(api){
+ const {panel,tone,save,ctx,close,notify,read,write}=api
+ let held=false,side=0,lift=false,round=null,lastBait,comment='',until=0
+ const ui=document.createElement('div')
+ ui.id='spin';ui.hidden=true
+ ui.innerHTML=`<div class="waterInfo"><b id="spot"></b><span id="wind"></span></div>
+ <div id="crewTalk" hidden></div>
+ <button id="leaveRod" aria-label="Отложить спиннинг">×</button>
+ <div id="depth"><svg viewBox="0 0 240 74" id="profile"></svg><div id="readout"></div></div>
+ <section id="reelUI">
+ <div id="castText"><strong id="stageLabel"></strong><small id="instruction"></small></div>
+ <div id="lineBar"><i></i><b></b></div>
+ <div id="rodKeys"><button id="boxBtn"></button><button id="turnL">◀</button><button id="windUp"></button><button id="turnR">▶</button><button id="raise">↑ Подъём</button></div>
+ <label id="dragLabel">Фрикцион <input type="range" min="32" max="96" step="4" id="clutch"><span id="brake"></span></label>
+ </section>`
+ document.body.append(ui)
+ const buttons=[['turnL',-1],['turnR',1],['raise',2],['windUp',0]]
+ for(const [id,k] of buttons){
+   const b=el(id)
+   b.onpointerdown=e=>{
+     e.preventDefault();b.setPointerCapture(e.pointerId)
+     if(!k)press()
+     else if(k===2)lift=true
+     else side=k
+   }
+   b.onlostpointercapture=()=>{if(!k)release();else if(k===2)lift=false;else side=0}
+ }
+ function clear(){held=lift=false;side=0}
+ function press(){
+   if(!round||held)return
+   if(round.phase==='empty'){box();return}
+   held=true
+   round.press()
+   if(round.phase==='fight')tone(520,.15,.06,1100)
+ }
+ function release(){held=false;round?.release()}
+ function quit(){
+   save();clear();round=null;ui.hidden=true;close()
+ }
+ el('leaveRod').onclick=quit
+ el('clutch').oninput=e=>{if(round)round.log.brake=+e.target.value/100}
+ el('boxBtn').onclick=()=>{if(round?.phase==='ready'||round?.phase==='empty')box()}
+ function scoreboard(L){
+   return '<div class="ranking">'+L.board.map((f,id)=>({...f,id})).sort((a,b)=>b.total-a.total).map(f=>
+    '<span class="'+(f.id===ctx().state.player?'mine':'')+'">'+ctx().crew[f.id].name+' <b>'+f.n+' шт. · '+f.total+' г</b></span>').join('')+'</div>'
+ }
+ function box(){
+   clear();ui.hidden=true
+   const {state:s,crew}=ctx(),L=s.afterFish??=fishingBook(s.player)
+   const donor=s.player===1?0:1
+   const water=waters[L.spot]
+   const actions=[['К забросу',launch]]
+   if(!L.stock[L.slot])actions[0]=['Попросить у '+(donor?'Андрея':'Чиха'),()=>{
+      L.stock[L.slot]++;comment=crew[donor].name+' · Только верни. Последняя!';until=4;launch()
+   }]
+   if(s.fishing)actions.push(['Сменить место',()=>choosePlace(L)])
+   if(!s.fishing&&L.board[s.player].n)actions.push(['Пора домой',()=>{round=null;api.home()}])
+   actions.push(['Улов',()=>results(null)],['Назад',quit])
+   panel(water.name+' · '+water.bed,'Коробка со снастями',
+     '<div class="baitGrid">'+lures.map((l,i)=>'<button data-bait="'+i+'" class="'+(i===L.slot?'active':'')+'">'+drawing(i)+'<b>'+l.name+'</b><span>'+l.type+' · '+l.g+' г</span><em>'+(L.stock[i]?'× '+L.stock[i]:'Одолжить')+'</em></button>').join('')+'</div>'+
+     '<div class="rigs">'+rigs.map((o,i)=>'<button data-rod="'+i+'" class="'+(i===L.rig?'active':'')+'">'+o.name+'<span>'+o.length.toFixed(2)+' м · '+o.test+' · '+o.line+' кг</span></button>').join('')+'</div>'+
+     (s.fishing?'<div class="weatherRow">'+['Утро','Полдень','Вечер','Дождь'].map((name,i)=>'<button data-sky="'+i+'" class="'+((L.sky??2)===i?'active':'')+'">'+name+'</button>').join('')+'</div>':'')+
+     '<p class="fishNote">'+(L.rig===0&&L.slot===2?'Колебалка тяжелее теста. Выбери «Универсал».':water.hint)+'</p><small>Удерживай кнопку заброса и отпусти. Дай приманке опуститься. Удерживай подмотку, при ударе отпусти и нажми снова.</small>',actions,'tackle')
+   document.querySelectorAll('[data-sky]').forEach(k=>k.onclick=()=>{
+     L.sky=+k.dataset.sky;L.hour=[8,13,20.25,15][L.sky];L.rain=L.sky===3;box()
+   })
+   document.querySelectorAll('[data-bait]').forEach(b=>b.onclick=()=>{L.slot=+b.dataset.bait;box()})
+   document.querySelectorAll('[data-rod]').forEach(b=>b.onclick=()=>{L.rig=+b.dataset.rod;box()})
+   document.querySelector('.actions button').disabled=L.rig===0&&L.slot===2
+ }
+ function choosePlace(L){
+   panel('Свободная рыбалка','Куда плывём?', '<p>Опусти якорь на новой точке. Звон выдаёт камни, глухой удар — мягкое дно.</p>',
+    [...waters.map((w,i)=>[w.name,()=>{
+      L.spot=i;round=null
+      api.move(w)
+      api.anchor(i===0)
+      box()
+    }]),['К снастям',box]],'tackle')
+ }
+ function launch(){
+   const {state:s,easy}=ctx(),L=s.afterFish
+   if(!round||round.site!==L.spot||round.log!==L)round=new Spin(L,s.player,api.random,easy)
+   if(round.phase==='empty'||round.phase==='landed')round.ready('')
+   clear();api.set(round);ui.hidden=false
+   el('spot').textContent=round.water.name
+   el('wind').textContent='Ветер '+(round.wind<0?'← ':'→ ')+Math.abs(round.wind)+' м/с'
+   el('clutch').value=L.brake*100
+   el('boxBtn').innerHTML=drawing(L.slot)+'<span>'+round.bait.name+'</span>'
+   lastBait=L.slot
+   draw()
+ }
+ function results(fish){
+   const {state:s}=ctx(),L=s.afterFish
+   const actions=[]
+   if(!s.fishing&&L.board[s.player].n)actions.push(['Пора домой',()=>{round=null;api.home()}])
+   actions.push(['К снастям',box])
+   if(fish)actions.push(['Ещё заброс',launch])
+   if(s.fishing)actions.push(['В меню',quit])
+   const top=read('trophies',{})
+   const stats=['Окунь','Щука'].map(name=>name+' '+(top[name]?top[name].grams+' г · '+top[name].bait:'—')).join(' / ')
+   panel('Шалозеро · '+L.casts+' забр. · Потери '+L.losses,fish?fish.name+' · '+fish.grams+' г':'Взвешивание',
+    (fish?'<p>'+lures[L.slot].name+' · '+waters[L.spot].name+'</p>':'')+scoreboard(L)+'<small>Личные рекорды за все выезды<br>'+stats+'</small>',actions,'tackle')
+ }
+ function tick(dt,keys){
+   const m=round
+   if(!m)return
+   const phase=m.phase
+   const dir=side+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
+   m.lift=lift||keys.KeyW||keys.ArrowUp
+   m.tick(dt,held,Math.sign(dir),lift||keys.KeyW||keys.ArrowUp)
+   if(m.companion){
+     comment=ctx().crew[m.companion.id].name+' · '+m.companion.name+', '+m.companion.grams+' г'
+     until=3
+   }
+   until-=dt
+   if(phase!==m.phase){
+     if(m.phase==='empty')save()
+     if(m.phase==='bite')tone(380,.15,.14,1140)
+     if(phase==='flight')tone(330,.22,.07,64)
+     if(m.phase==='snag'||m.phase==='empty')tone(190,.32,.07,60)
+   }
+   if(m.phase==='landed'){
+     const L=m.log,f=m.hooked
+     scoreFish(L,m.id,f);L.records.push({...f,bait:lastBait,player:m.id})
+     const top=read('trophies',{})
+     if(!top[f.name]||top[f.name].grams<f.grams){
+       top[f.name]={...f,bait:lures[lastBait].name};write('trophies',top)
+     }
+     ui.hidden=true;clear();api.set(null);save();results(f);return
+   }
+   draw()
+ }
+ function draw(){
+   const m=round,p=m.phase,ready=p==='ready',busy=['fight','net'].includes(p)
+   const info={
+     ready:['Заброс · '+Math.round(m.aim*57.3)+'°','Выбери направление стрелками. Зажми и отпусти.','Заброс'],
+     charge:['Замах · '+Math.round(m.range)+' м','Отпусти, когда наберёшь нужную силу.','Отпусти'],
+     flight:['В полёте','После всплеска дай приманке заглубиться.','Полёт'],
+     retrieve:['Проводка · '+m.dist.toFixed(1)+' м',m.depth>=m.bottom-.08?'Дно! Подними вершинку, чтобы избежать зацепа.':'Держи подмотку. Пауза заглубляет приманку.','Мотать'],
+     bite:['Удар!','Отпусти и нажми ещё раз.','Подсечь!'],
+     snag:['Зацеп!','Дай слабину на мгновение и дёрни.','Отцепить'],
+     empty:['Оборвалась леска','В коробке можно взять другую или попросить у друга.','Снасти'],
+     fight:['До лодки '+m.dist.toFixed(1)+' м · '+pc(m.tension),m.tension>.88?'Ослабь! Не мотай на рывке.':m.tension<.23?'Слабина! Подмотай или подними вершинку.':'Держи натяжение в зелёной зоне. Регулируй фрикцион.','Мотать'],
+     net:['Подсачек','Нажми, когда метка войдёт в середину.','Подхватить']
+   }[p]
+   el('stageLabel').textContent=info[0]
+   el('instruction').textContent=m.message&&(['ready','retrieve','empty'].includes(p))?m.message:info[1]
+   el('windUp').textContent=info[2]+(ctx().touch?'':' · E')
+   el('brake').textContent=pc(m.log.brake)
+   el('crewTalk').hidden=until<=0
+   if(until>0)el('crewTalk').textContent=comment
+   el('boxBtn').disabled=!ready&&p!=='empty'
+   el('spin').dataset.phase=p
+   el('lineBar').className=busy?p:''
+   const progress=busy?p==='net'?.5+m.fishSide*.5:m.tension/1.18:ready?.5+m.aim/2:p==='charge'?m.power:m.dist/46
+   el('lineBar').querySelector('b').style.left=pc(Math.max(0,Math.min(progress,1)))
+   const points=Array.from({length:43},(_,i)=>(i*5.55)+','+(9+groundDepth(m.site,i,m.aim)*7.5)).join(' ')
+   const key=m.site+'-'+m.aim.toFixed(2)
+   if(el('profile').dataset.key!==key){
+    el('profile').dataset.key=key
+    el('profile').innerHTML='<path d="M0 9H240" stroke="#a9e3de"/><polygon points="0,75 '+points+' 240,75" fill="#a28d63"/><polyline points="'+points+'" fill="none" stroke="#ead4a6"/><circle cx="'+Math.min(235,(ready?18:m.dist)*5.55)+'" cy="'+(8+m.depth*7.5)+'" r="3.8" fill="#ffcc5e"/>'
+   }
+   const dot=el('profile').querySelector('circle')
+   dot.setAttribute('cx',Math.min(235,(ready?18:m.dist)*5.55))
+   dot.setAttribute('cy',8+m.depth*7.5)
+   el('readout').textContent=ready?'Профиль дна · 0–42 м':m.depth.toFixed(1)+' м / дно '+m.bottom.toFixed(1)+' м'
+ }
+ function key(e){
+   if(['Space','Enter','KeyE'].includes(e.code)){e.preventDefault();press()}
+   if(e.code==='KeyB'&&!el('boxBtn').disabled)box()
+   if(['Minus','Equal','BracketLeft','BracketRight'].includes(e.code)){
+     const slider=el('clutch')
+     slider.value=+slider.value+(['Minus','BracketLeft'].includes(e.code)?-4:4)
+     slider.oninput({target:slider})
+   }
+ }
+ return {box,tick,press,release,key,quit,clear,reset(){round=null;clear();ui.hidden=true;until=0}}
+}
