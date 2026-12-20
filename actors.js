@@ -1,3 +1,4 @@
+import {illustrated,sculptedHead,dress,shadeSkin,shadeCloth} from './likeness.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -65,7 +66,16 @@ const profiles=[
  [.171,.108,.205,.197,.951,.213,.043,.228,.085,.103],
  [.156,.089,.192,.194,1.037,.208,.069,.235,.074,.081]
 ]
+function neck(parent,id){
+ const g=sculpt(parent),wide=[1.15,1.12,.93,.97,1.1,1.02][id]
+ g.form([[1.386,.104,.099],[1.41,.108,.103],[1.436,.103,.098],
+   [1.459,.094,.088,-.005],[1.522,.089,.092,-.008],[1.575,.091,.096,-.006],[1.63,.093,.092]],0xffffff,40)
+ const mesh=g.finish()
+ mesh.scale.x=wide
+ shadeSkin(mesh,id)
+}
 function face(body,id){
+ if(illustrated)return sculptedHead(body,id)
  const [skin,hair,,,,,,width]=look[id],head=group(body)
  const [jaw,chin,cheek,temple,length,depth,tip,level,gap,smile]=profiles[id]
  head.position.y=1.439;head.scale.set(width,length,1)
@@ -220,19 +230,22 @@ function face(body,id){
  return {head,eyes,mouth,brows,hat}
 }
 export function makeActor(scene,id){
- const [skin,,shirt,pants,w,d,height]=look[id]
+ const [raw,,shirt,pants,w,d,height]=look[id]
+ const skin=illustrated?[0xc8855e,0xc47e58,0xd88c62,0xdc9668,0xc7815f,0xbf7857][id]:raw
  const root=group(scene),body=group(root),feet=[],hands=[],knees=[]
  root.scale.setScalar(height)
+ if(illustrated)body.scale.set(.88,1,.91)
  const {head,eyes,brows,mouth,hat}=face(body,id)
  const {oval,band,form,finish}=sculpt(body)
  const jacket=id===1||id===4
  form([[.746,.13,.106],[.81,w*.86,d*.86],[.938,w*.85,d*.82]],pants)
- oval(0,1.437,0,.112,.156,.118,skin)
- form([[.829,w*.69,d*.64],[.843,w*.96,d*.94],[.878,w*.99,d],[.901,w*.95,d*.97],
+ if(illustrated){neck(body,id);dress(body,id,w,d)}
+ else oval(0,1.437,0,.112,.156,.118,skin)
+ if(!illustrated)form([[.829,w*.69,d*.64],[.843,w*.96,d*.94],[.878,w*.99,d],[.901,w*.95,d*.97],
        [1.052,w,d,.016],[1.235,w*.99,d],[1.36,w,.83*d],[1.399,w*.89,d*.72],[1.441,.127,.123],[1.446,.089,.092]],shirt)
  const trim=new T.Color(shirt).multiplyScalar(.7)
- form([[.85,w*.979,d*.968],[.865,w*.99,d*.991]],trim)
- if(jacket){
+ if(!illustrated)form([[.85,w*.979,d*.968],[.865,w*.99,d*.991]],trim)
+ if(!illustrated&&jacket){
    const tee=id===4?0x9baf47:0x9b3631
    form([[.88,.13,.032,d-.015],[1.07,.132,.039,d-.005],[1.26,.135,.034,d-.018],[1.417,.114,.037,.11]],tee)
    for(const s of [-1,1]){
@@ -244,13 +257,13 @@ export function makeActor(scene,id){
      oval(.173,1.27,.204,.054,.041,.018,0xbc342a,0,.09)
      band([[.132,1.27,.219],[.175,1.298,.224],[.206,1.27,.221],[.175,1.24,.224],[.132,1.27,.219]],.007,wool)
    }
- }else if(id===3){
+ }else if(!illustrated&&id===3){
    form([[1.164,.002,.013,.185],[1.3,.069,.061,.123],[1.43,.123,.114,.019],[1.448,.095,.105,0]],skin)
    for(const s of [-1,1])band([[s*.128,1.426,.095],[s*.075,1.3,.166],[0,1.154,.197]],.015,wool)
- }else{
-   form([[1.416,.154,.147],[1.446,.132,.13],[1.448,.11,.113]],trim)
+ }else if(!illustrated){
+   form([[1.416,.154,.147],[1.446,.132,.13],[1.448,.11,.113],[1.448,.078,.073]],trim)
  }
- if(id===0){
+ if(id===0&&!illustrated){
    // A little bear balancing on a surfboard, and a sweatshirt tied over the shoulders.
    oval(0,1.126,d+.018,.136,.013,.021,0x317c8e,.06)
    oval(0,1.203,d+.006,.048,.077,.023,0x6a4830,.37)
@@ -266,12 +279,14 @@ export function makeActor(scene,id){
  if(id===5){
    // Collegiate lettering and a canvas day pack.
    for(const s of [-1,1]){
-     band([[s*.042,1.122,d+.021],[s*.042,1.293,d+.008]],.019,wool)
-     band([[s*.071,1.285,d+.009],[s*.017,1.285,d+.009]],.011,wool)
-     band([[s*.071,1.128,d+.021],[s*.017,1.128,d+.021]],.011,wool)
+     if(!illustrated){
+       band([[s*.042,1.122,d+.021],[s*.042,1.293,d+.008]],.019,wool)
+       band([[s*.071,1.285,d+.009],[s*.017,1.285,d+.009]],.011,wool)
+       band([[s*.071,1.128,d+.021],[s*.017,1.128,d+.021]],.011,wool)
+     }
      band([[s*.166,1.019,-.128],[s*.199,1.139,.149],[s*.187,1.363,.143],[s*.17,1.428,0],[s*.175,1.309,-.215]],.027,0x68503d)
    }
-   band([[-.05,1.204,d+.017],[.05,1.204,d+.017]],.013,wool)
+   if(!illustrated)band([[-.05,1.204,d+.017],[.05,1.204,d+.017]],.013,wool)
    oval(0,1.173,-.223,.232,.264,.141,0x9f4b24)
    oval(0,1.08,-.344,.183,.111,.063,0xc97935)
    band([[-.18,1.274,-.304],[0,1.305,-.353],[.18,1.274,-.304]],.011,brass)
@@ -282,32 +297,50 @@ export function makeActor(scene,id){
    const thigh=sculpt(hip),r=w*.44
    thigh.form([[-.444,.074,.081],[-.367,.091,.109],[-.321,.104,.118],[-.232,r*.88,.123],[-.09,r,.149],[.04,r,.126],[.079,.054,.056]],pants,14)
    thigh.oval(s*r*.83,-.18,.012,.024,.094,.084,new T.Color(pants).multiplyScalar(.78))
-   thigh.finish()
+   const trouser=thigh.finish()
+   if(illustrated)shadeCloth(trouser)
    const boot=group(hip);boot.position.y=-.379;knees.push(boot)
    const lower=sculpt(boot)
-   lower.form([[-.329,.078,.092],[-.14,.093,.106],[-.04,.102,.107],[.033,.085,.097]],pants,14)
+   lower.form([[-.329,.071,.082],[-.14,.081,.088],[-.04,.095,.102],[.033,.085,.097]],pants,14)
    lower.form([[-.367,.086,.117],[-.241,.082,.093],[-.105,.107,.116],[-.071,.11,.12]],0x34433a,16)
    lower.form([[-.092,.113,.126],[-.067,.114,.125],[-.063,.1,.11]],0x60694c,16)
    lower.oval(0,-.352,.058,.102,.077,.171,0x303d36)
    lower.form([[-.431,.093,.164,.063],[-.423,.108,.179,.063],[-.392,.108,.18,.063],[-.384,.093,.16,.063]],0x202c2b,16)
    lower.finish()
-   const arm=group(body);arm.position.set(s*w*.988,1.335,0);hands.push(arm)
+   const arm=group(body);arm.position.set(s*w*(illustrated?.901:.988),illustrated?1.321:1.335,0);hands.push(arm)
    const sleeve=sculpt(arm),b=id===0?.105:.084
-   sleeve.form([[-.49,.051,.056],[-.38,.072,.076],[-.31,.064,.067],[-.23,b*.91,b*.94],[-.134,b,b],[-.04,b*.82,b*.82]],jacket?shirt:skin,14)
-   if(id!==3){
+   if(illustrated&&!jacket&&id!==3){
+     const top=id===2?-.225:-.164
+     sleeve.form([[-.485,.047,.051],[-.426,.056,.06],[-.36,.068,.071],[-.329,.064,.067],[-.278,b*.81,b*.85],[top,b*.81,b*.83]],skin,24)
+   }else if(!illustrated||id===3)sleeve.form([[-.49,.051,.056],[-.38,.072,.076],[-.31,.064,.067],[-.23,b*.91,b*.94],[-.134,b,b],[-.04,b*.82,b*.82]],jacket?shirt:skin,14)
+   if(illustrated&&id!==3)dress(arm,id,w,d,true)
+   else if(id!==3){
      const length=id===2?.24:.19
      sleeve.form([[-length,b*.99,b*1.04],[-length+.012,b*1.1,b*1.12],[-.07,b*1.18,b*1.22],[.024,b*1.03,b*1.07],[.061,b*.65,b*.69],[.073,.003,.003]],shirt,16)
      sleeve.form([[-length,b*1.09,b*1.12],[-length+.018,b*1.12,b*1.15]],trim,16)
    }else sleeve.oval(0,-.04,0,b,.126,b,skin)
-   sleeve.oval(0,-.532,.009,.063,.094,.072,skin)
-   sleeve.oval(-s*.041,-.518,.066,.029,.057,.032,skin,-s*.2)
-   for(let j=0;j<3;j++)sleeve.oval(0,-.586,.039-j*.033,.048,.039,.023,skin)
-   if(s===-1){
-     sleeve.form([[-.477,.063,.067],[-.428,.066,.069]],id===0?brass:ink,14)
-     sleeve.oval(-.063,-.45,0,.021,.051,.052,id===0?brass:ink)
-     sleeve.oval(-.082,-.45,0,.006,.04,.04,0x374649)
+   if(illustrated){
+     sleeve.form([[-.583,.029,.045,.009],[-.562,.039,.061,.008],[-.516,.044,.061,.007],[-.477,.044,.049]],skin,20)
+     for(let j=0;j<4;j++){
+       const y=-.582+.005*(j-1)**2,z=.051-j*.031
+       sleeve.oval(-s*.006,y,z,.035,.037,.018,skin,-s*.2)
+       sleeve.oval(-s*.032,y+.012,z,.017,.026,.016,skin,s*.44)
+     }
+     sleeve.oval(-s*.032,-.528,.054,.023,.047,.027,skin,-s*.44)
+     shadeSkin(sleeve.finish(),id,true)
+   }else{
+     sleeve.oval(0,-.532,.009,.063,.094,.072,skin)
+     sleeve.oval(-s*.041,-.518,.066,.029,.057,.032,skin,-s*.2)
+     for(let j=0;j<3;j++)sleeve.oval(0,-.586,.039-j*.033,.048,.039,.023,skin)
+     sleeve.finish()
    }
-   sleeve.finish()
+   if(s===-1){
+     const watch=sculpt(arm)
+     watch.form([[-.477,.063,.067],[-.428,.066,.069]],id===0?brass:ink,14)
+     watch.oval(-.063,-.45,0,.021,.051,.052,id===0?brass:ink)
+     watch.oval(-.082,-.45,0,.006,.04,.04,0x374649)
+     watch.finish()
+   }
  }
  root.userData={feet,hands,body,knees,head,eyes,brows,mouth,hat,id}
  return root
@@ -316,15 +349,18 @@ export function makeActor(scene,id){
 // The swimmers use the same faces but need free elbows, knees and bare
 // feet. The root is at the chest so the whole body pivots over the rail.
 export function swimmer(parent,id){
- const [skin,,shirt,,w,d,height]=look[id]
+ const [raw,,shirt,,w,d,height]=look[id]
+ const skin=illustrated?new T.Color(raw).multiplyScalar(.69):raw
  const root=group(parent),body=group(root),arms=[],legs=[]
  const {head,eyes,brows,mouth,hat}=face(body,id)
  root.scale.setScalar(height*.91)
+ if(illustrated)body.scale.set(.88,1,.91)
  body.position.y=-1.03
  const suit=[0xe0a627,0xd64431,0xb87149,0x68bbd6,0x1c655a,0x1c4166][id]
  const trunks=[0x304657,0x435f94,0x89382d,0x263953,0x232e41,0xc16435][id]
  const chest=sculpt(body)
- chest.oval(0,1.42,0,.112,.156,.118,skin)
+ if(illustrated)neck(body,id)
+ else chest.oval(0,1.42,0,.112,.156,.118,skin)
  chest.form([[.77,.16,.12],[.9,w*.84,d*.84],[1.13,w,d],[1.34,w,.85*d],[1.402,.17,.13],[1.43,.107,.099]],suit)
  chest.form([[.712,.145,.096],[.76,w*.84,.144],[.884,w*.89,d*.88],[.94,w*.82,d*.81]],trunks)
  chest.form([[.89,w*.89,d*.88],[.92,w*.858,d*.846]],wool)

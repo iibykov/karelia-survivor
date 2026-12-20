@@ -1,3 +1,4 @@
+import {illustrated,expression,castReady} from './likeness.js'
 import {plan as campPlan} from './camp-map.js'
 import {wildUI} from './wild-ui.js'
 import {olympiad} from './olympiad.js'
@@ -399,6 +400,7 @@ function animateMan(m,phase,amount,carry=false,sit=false){
  phase*=[.91,1,1.12,1.07,.94,1.02][id]
  const blink=(t+id*1.27)%(3.1+id*.25)
  m.userData.eyes.scale.y=blink<.16?max(.08,abs(blink-.08)*12.5):1
+ expression(head,1-m.userData.eyes.scale.y)
  body.rotation.y=sin(phase)*amount*.095
  body.position.y=sit?-.36:abs(sin(phase))*.048*amount
  head.rotation.y=.17*sin(t*1.38+id*3)*(1-amount)
@@ -1001,13 +1003,17 @@ const portraits=[]
 function portrait(person,angle=null,full=false){
  if(angle===null&&portraits[person.id])return portraits[person.id]
  const studio=new T.Scene(),lens=new T.PerspectiveCamera(26,1,.05,12)
- const model=person.m.clone()
+ // Copy just the visible hierarchy. Cloning the root would serialize the
+ // whole rig and its texture maps through userData on every turn.
+ const model=new T.Group()
+ for(const child of person.m.children)model.add(child.clone())
  const joints=person.m.userData
  const original=[],copy=[]
  person.m.traverse(o=>original.push(o));model.traverse(o=>copy.push(o))
  const part=node=>copy[original.indexOf(node)]
  part(joints.tool).visible=false
  part(joints.eyes).scale.y=1
+ expression(part(joints.head),0)
  if(joints.hat)part(joints.hat).visible=false
  for(const v of [...joints.feet,...joints.knees])part(v).rotation.set(0,0,0)
  part(joints.head).rotation.set(.012,.065,.028)
@@ -1025,6 +1031,10 @@ function portrait(person,angle=null,full=false){
  studio.add(model,new T.HemisphereLight(0xffffff,0xdfd7b6,1.95),key)
  studio.background=new C([0x745a30,0x74433b,0x536445,0x456877,0x477066,0x3a5874][person.id])
  lens.position.set(0,1.67,2.07);lens.lookAt(0,1.619,0)
+ if(illustrated&&!full){
+   lens.fov=12.4;lens.updateProjectionMatrix()
+   lens.position.set(0,1.678,2.92);lens.lookAt(0,1.6,0)
+ }
  if(full){lens.position.set(0,1.39,4.84);lens.lookAt(0,.993,0)}
  const size=angle===null?320:600,rt=new T.WebGLRenderTarget(size,size,{samples:2})
  rt.texture.colorSpace=T.SRGBColorSpace
@@ -1055,6 +1065,24 @@ function choose(ret=title,playing=false){
      '<div class="turns"><button id="turnBack" aria-label="Повернуть влево">↶</button><button id="closer">'+(full?'Лицо':'В полный рост')+'</button><button id="turnNext" aria-label="Повернуть вправо">↷</button></div></div>'+
      '<p class="talent">'+traits[id]+'</p>',
      [['Играть за героя',()=>select(id)],['←',()=>studio((id+5)%6,angle,full)],['→',()=>studio((id+1)%6,angle,full)],['Все герои',()=>choose(ret,playing)]],'choose')
+   const view=$('#showcase img')
+   view.draggable=false
+   view.title='Потяни в сторону, чтобы повернуть'
+   let start,frame
+   view.onpointerdown=e=>{
+     if(!e.isPrimary||e.button!==0)return
+     view.setPointerCapture(e.pointerId)
+     start={x:e.clientX,angle}
+   }
+   view.onpointermove=e=>{
+     if(!start||!view.hasPointerCapture(e.pointerId))return
+     angle=start.angle+(e.clientX-start.x)*pi/view.clientWidth
+     if(!frame)frame=requestAnimationFrame(()=>{
+       frame=null
+       if(view.isConnected)view.src=portrait(crew[id],angle,full)
+     })
+   }
+   view.onlostpointercapture=()=>{start=null}
    $('#turnBack').onclick=()=>rotate(-pi/4)
    $('#turnNext').onclick=()=>rotate(pi/4)
    $('#closer').onclick=()=>studio(id,angle,!full)
@@ -1081,7 +1109,7 @@ function title(){
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 2.1 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия '+(illustrated?'2.2':'2.1')+' · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -2151,5 +2179,7 @@ function run(now){
  weather.reflect(renderer,camera,state.aboard||land(state.x,state.z)<30,t,prefs.eco)
  renderer.render(scene,camera);if(mode==='chat')closeUp.draw(dt);requestAnimationFrame(run)
 }
-title()
-requestAnimationFrame(run)
+castReady.then(()=>{
+ title()
+ requestAnimationFrame(run)
+})

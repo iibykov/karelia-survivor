@@ -329,6 +329,24 @@ function testWild(){
    stepScene();updateHud()
    if(mode==='play')interact()
  }
+ if(illustrated){
+   const geometries=new Set()
+   for(const person of crew){
+     const {head}=person.m.userData
+     const {geometry:g,material,morphTargetInfluences:weights}=head.getObjectByName('portrait')
+     geometries.add(g)
+     check(material.map.image?.naturalWidth===1536,'missing portrait texture')
+     for(const attr of [...Object.values(g.attributes),...g.morphAttributes.position]){
+       check(attr.count===g.attributes.position.count&&attr.array.every(Number.isFinite),'broken portrait mesh')
+     }
+     for(const key of ['uv','scalp','cheek'])check(g.attributes[key].array.every(v=>v>=0&&v<=1),'atlas coordinates '+key)
+     expression(head,.5,.75,.25)
+     check(weights.join(',')==='0.5,0.75,0.25','expression controls')
+     expression(head,0)
+     check(portrait(person,1.56).length>30000,'side render')
+   }
+   check(geometries.size===6,'each character needs a separate head')
+ }
  title();label('Свободное выживание');label('Встать')
  let a=state.wild
  a.seed=0
@@ -418,7 +436,7 @@ function testWild(){
 
 async function main(){
  const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()+'\nwindow.testTour='+testTour.toString()+'\nwindow.testFishing='+testFishing.toString()+'\nwindow.testOlympiad='+testOlympiad.toString()+'\nwindow.testWild='+testWild.toString()
- const js=require('esbuild').buildSync({stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
+ const js=require('esbuild').buildSync({define:require('./local-art.cjs'),stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
  const html=fs.readFileSync('index.html','utf8').replace('/*BUNDLE*/',()=>js.replace(/<\/script/gi,'<\\/script'))
  const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
    headless:true,args:['--enable-unsafe-swiftshader','--mute-audio']})
@@ -429,6 +447,7 @@ async function main(){
    page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
    await page.route('https://game.test/**',r=>r.fulfill({contentType:'text/html',body:html}))
    await page.goto('https://game.test/')
+   await page.waitForSelector('#panel h1')
    console.log('Free survival: routing, chores, recipes, boat, fishing, rescue, save isolation',await page.evaluate(()=>window.testWild()))
    await page.evaluate(()=>window.testFishing())
    assert.deepEqual(errors,[])

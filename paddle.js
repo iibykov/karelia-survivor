@@ -1,3 +1,4 @@
+import {expression} from './likeness.js'
 import * as T from 'three'
 import {swimmer} from './actors.js'
 const {abs,min,max,sin,cos,PI}=Math
@@ -119,6 +120,7 @@ export function paddleScene(scene,board){
      root.rotation.set(.74+u*.80+.038*sin(swim)+.42*spill*(1-reset),side*PI/2+.11*cos(swim*.4),side*board.rotation.x*u,'YXZ')
      head.rotation.set(-.77-.73*u+.11*cos(swim),.21*sin(t*1.55+i),.075*sin(swim))
      eyes.scale.y=m.splash||((t+i*.69)%3.1)<.12?.15:1
+     expression(head,1-eyes.scale.y)
      for(let j=0;j<2;j++){
        const dir=j?1:-1,{arm,elbow}=arms[j],{hip,knee}=legs[j]
        arm.rotation.set(-2.27-.54*u-.25*reach+dir*.42*sin(swim)*(1-u),0,dir*(.18-.46*u))

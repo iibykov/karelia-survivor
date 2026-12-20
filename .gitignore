@@ -13,3 +13,6 @@ raw/
 *.mov
 *.gpx
 *.geojson
+
+# Local-only cast artwork and face fit
+cast.local.json

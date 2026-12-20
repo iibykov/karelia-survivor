@@ -1,3 +1,4 @@
+import {expression,illustrated} from './likeness.js'
 import * as T from 'three'
 import {makeActor} from './actors.js'
 
@@ -28,6 +29,7 @@ export function conversation(renderer){
    mouth.position.y=.098-speak*.009
    brows.position.y=.011*Math.max(0,nod)+speak*.007
    eyes.scale.y=Math.min(1,Math.abs((t+id*.155)%3.8-1)*12+.06)
+   expression(head,1-eyes.scale.y,speak,brows.position.y/.018)
    head.rotation.set(.034*nod+.04*speak,-.09+.09*sin(t*1.6),angle+.027*cos(t*2))
    body.rotation.z=.017*nod
    hands[1].rotation.set(-.42-[1.4,.86,1.1,1.37,.59,.9][id]*Math.max(0,Math.sin(t*2.4))*Math.min(1,speak*3+.4),0,.12+.16*speak)
@@ -36,7 +38,9 @@ export function conversation(renderer){
    const stacked=matchMedia('(max-width:740px) and (orientation:portrait)').matches
    const x=stacked?w*.5:rect.left*.5,y=stacked?rect.top*.5:h*.5
    const size=Math.max(1,stacked?rect.top:Math.min(h,rect.left*1.26))
-   lens.aspect=w/h;lens.position.set(0,1.61,3.05*h/size);lens.lookAt(0,1.335,0)
+   lens.aspect=w/h
+   lens.fov=illustrated?17:27
+   lens.position.set(0,1.64,(illustrated?3.73:3.05)*h/size);lens.lookAt(0,illustrated?1.402:1.335,0)
    lens.updateProjectionMatrix()
    lens.projectionMatrix.elements[8]=1-2*x/w
    lens.projectionMatrix.elements[9]=2*y/h-1
