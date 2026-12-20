@@ -1,3 +1,4 @@
+import {makeActor} from './actors.js'
 import {routine,recollect,traits} from './camp.js'
 import {suspension,balanceCrew,chain,safeLoad} from './adventures.js'
 import {fishingScene} from './boat.js'
@@ -344,72 +345,8 @@ const fireLight=new T.PointLight(0xff9439,13,10);fireLight.position.set(0,Y+1.6,
 const torch=new T.SpotLight(0xffe6be,0,14,.62,.81,1.55)
 scene.add(torch,torch.target)
 const lamp=new T.PointLight(0xffde9f,10,12);lamp.position.set(.5,Y+2,6.8);scene.add(lamp)
-function human(shirt,hair,hat,big,pack,id=-1){
- const root=group(),body=group(root),feet=[],hands=[],knees=[]
- const skin=0xe3aa7b,pants=pick([0x384446,0x394857,0x575941])
- cy(0,1.13,0,big?.377:.306,.67,shirt,8,1.08);cy(0,.825,0,.296,.18,pants,8)
- const wide=big?.38:.31
- cy(0,1.48,0,.116,.22,skin)
- // Neckline, a two-tone shirt print and a canvas belt.
- cy(0,.866,0,.305,.056,0x42382e,10)
- box(0,.873,.301,.104,.063,.029,0xb6aea1)
- cy(0,1.46,0,.18,.036,id===1?cream:shirt)
- if(id===3){
-   tri([-.155,1.47,.292],[.155,1.47,.292],[0,1.17,.339],skin)
-   for(let side of [-1,1])bar([side*.155,1.47,.294],[0,1.17,.34],.017,cream)
- }else if(id!==2){
-   const z=wide+.026
-   const field=id===0?0x449a9a:id===1?0xfef1c7:0x26415c
-   box(0,1.193,z,.249,.174,.017,field,0,0,id===1?.36:0)
-   if(id===1)box(0,1.19,z+.016,.118,.074,.025,red,0,0,.36)
-   else{
-     for(let i=0;i<3;i++)tri([-.121+i*.067,1.14,z+.017],[i*.067-.065,1.24+.028*(i%2),z+.017],[.002+i*.067,1.14,z+.017],cream)
-     box(0,1.076,z,.177,.019,.02,cream)
-   }
- }
- flush(body)
- const head=group(body)
- head.position.y=1.49
- const beard=big||id===-1
- blob(0,.21,.015,.243,.287,.228,skin)
- blob(0,.347,-.045,.256,.168,.246,hair)
- blob(0,.25,-.11,.231,.191,.164,hair)
- for(let i=0;i<(id===3?3:7);i++){
-   const a=i/6*2.7+.19
-   blob(.177*cos(a),.403+.017*sin(5*i),.129*sin(a)-.01,.102,id===2?.138:.086,.108,hair)
- }
- if(beard)blob(0,.09,.078,.221,big?.169:.117,.18,big?hair:0x825c43)
- for(let u of [-1,1]){
-   blob(u*.23,.17,0,.047,.07,.039,skin)
-   blob(u*.083,.228,.234,.046,.039,.023,0xfff2d5)
-   blob(u*.082,.229,.25,.022,.031,.015,0x362b25)
-   bar([u*.039,.287,.241],[u*.134,.285+(id===0?.025:-.01),.213],.014,hair)
-   if(big)bar([0,.14,.274],[u*.093,.113,.25],.026,hair)
-   bar([0,.077,.263],[u*.061,.091,.249],.009,0x512e24)
- }
- blob(0,.179,.241,.045,.053,.054,0xe29b6c)
- if(hat){
-   cy(0,.46,0,.274,.197,hat,12,.81)
-   if(id===2)cy(0,.378,.02,.355,.042,hat,13)
-   else {blob(0,.38,.246,.235,.022,.197,hat);box(0,.469,.262,.111,.077,.022,cream,0,0,.35)}
- }
- flush(head)
- if(pack){
-  box(0,1.2,-.308,.45,.51,.22,0xb85c28);box(0,1.13,-.439,.36,.214,.08,0xf5a239)
-  for(let a of [-1,1])box(.165*a,1.28,-.23,.055,.45,.34,0x453731)
- }
- flush(body)
- for(const u of [-1,1]){
-  let knee=group(body);knee.position.set(.146*u,.81,0)
-  cy(0,-.188,0,.119,.4,pants,8,1.1);flush(knee);feet.push(knee)
-  const boot=group(knee);boot.position.y=-.373;knees.push(boot)
-  cy(0,-.197,0,.116,.36,0x354237,8,1.14)
-  cy(0,-.05,0,.14,.04,0x59644b)
-  box(0,-.342,.055,.235,.18,.35,0x28372e);flush(boot)
-  let hand=group(body);hand.position.set((big?.39:.318)*u,1.393,0)
-  cy(0,-.102,0,.108,.29,id===3?skin:shirt,7);cy(0,-.357,0,.083,.27,skin)
-  blob(0,-.529,.041,.095,.123,.102,skin);flush(hand);hands.push(hand)
- }
+function human(id){
+ const root=makeActor(scene,id),{hands}=root.userData
  const tool=group(hands[1])
  if(id===0){
    bar([0,-.52,0],[0,-.88,0],.033,0x563925)
@@ -421,11 +358,14 @@ function human(shirt,hair,hat,big,pack,id=-1){
  }
  if(id===0||id===4)flush(tool)
  tool.visible=false
- root.userData={feet,hands,body,knees,head,id,tool};return root
+ root.userData.tool=tool;return root
 }
 function animateMan(m,phase,amount,carry=false,sit=false){
  const {feet,knees,hands,body,head,id}=m.userData
  m.userData.tool.visible=false
+ const blink=(t+id*1.27)%(3.1+id*.25)
+ m.userData.eyes.scale.y=blink<.16?max(.08,abs(blink-.08)*12.5):1
+ body.rotation.y=sin(phase)*amount*.095
  body.position.y=sit?-.36:abs(sin(phase))*.048*amount
  head.rotation.y=.17*sin(t*1.38+id*3)*(1-amount)
  head.rotation.x=.056*sin(t*1.69+id)
@@ -434,18 +374,18 @@ function animateMan(m,phase,amount,carry=false,sit=false){
   const a=sin(phase+i*pi)*amount
   feet[i].rotation.x=sit?-1.42:a*.62
   knees[i].rotation.x=sit?1.38:Math.max(0,cos(phase+i*pi))*.58*amount
-  hands[i].rotation.z=0;hands[i].rotation.x=carry?-1.35:sit?-.71+.07*sin(t+i):-.55*a-.08+.046*sin(t*2+i+id)
+  hands[i].rotation.z=(i?1:-1)*.07;hands[i].rotation.x=carry?-1.35:sit?-.71+.07*sin(t+i):-.55*a-.08+.046*sin(t*2+i+id)
  }
 }
 let hero,friends
 const crew=[
- ['Чих',-2.5,3,0xeac254,0x513224,null,true,'Вам с какой скоростью тарахтеть?'],
- ['Андрей',2.8,1.4,0x8b3436,0x312922,0x9a292b,true,'Кто сегодня за «Спартак», тем покажу, где клюёт.'],
- ['Ржавый',-4,-3.3,0xa26753,0x743c26,0x242b2a,false,'А у нас случайно пикника нигде не завалялось?'],
- ['Карел',4.6,-4.6,0x8eafbe,0x916337,null,false,'Я на эту майку ещё и кэшбэк получил.'],
- ['СТС',2.9,6.3,0x376057,0x48372b,null,false,'Да-да, я вас внимательно слушаю.'],
- ['Иваныч',-4.9,1.3,0x285472,0x68452e,null,false,'Ооо, у нас ещё «Пикник» остался!']
-].map(([name,x,z,c,h,hat,big,line],id)=>{let m=human(c,h,hat,big,id===5,id===5?-1:id);m.position.set(x,Y,z);m.rotation.y=Math.atan2(-x,-z);return {id,name,x,z,m,line}})
+ ['Чих',-2.5,3,'Вам с какой скоростью тарахтеть?'],
+ ['Андрей',2.8,1.4,'Кто сегодня за «Спартак», тем покажу, где клюёт.'],
+ ['Ржавый',-4,-3.3,'А у нас случайно пикника нигде не завалялось?'],
+ ['Карел',4.6,-4.6,'Я на эту майку ещё и кэшбэк получил.'],
+ ['СТС',2.9,6.3,'Да-да, я вас внимательно слушаю.'],
+ ['Иваныч',-4.9,1.3,'Ооо, у нас ещё «Пикник» остался!']
+].map(([name,x,z,line],id)=>{let m=human(id);m.position.set(x,Y,z);m.rotation.y=Math.atan2(-x,-z);return {id,name,x,z,m,line}})
 const nicknames=['Большой Чих Пых','Андрей','Ржавый','Карел','СТС','Иваныч']
 const realNames=['Дима','Пудож','Никита','Вадим','Антон','Илья']
 const taglines=['Мобильная студия и сковородка','Хозяин Тайги и обоих моторов','Хозяйство, ягоды и Сибирь','Кэшбэкович в летней майке','Большой Тони, терпеливый слушатель','Вологда, хранитель сладкого']
@@ -780,17 +720,28 @@ function portrait(person){
  if(portraits[person.id])return portraits[person.id]
  const studio=new T.Scene(),lens=new T.PerspectiveCamera(26,1,.05,12)
  const model=person.m.clone()
+ const joints=person.m.userData
+ const original=[],copy=[]
+ person.m.traverse(o=>original.push(o));model.traverse(o=>copy.push(o))
+ const part=node=>copy[original.indexOf(node)]
+ part(joints.tool).visible=false
+ part(joints.eyes).scale.y=1
+ part(joints.head).rotation.set(.012,.065,.028)
+ joints.hands.forEach((v,i)=>part(v).rotation.set(-.07,0,(i?1:-1)*.08))
+ model.scale.setScalar(1)
  model.visible=true
  model.position.set(0,0,0)
  model.rotation.set(0,-.28,0)
  model.children[0].position.y=0
  model.children[0].rotation.set(0,0,0)
- const key=new T.DirectionalLight(0xfff0cc,2.1)
+ const rim=new T.DirectionalLight(0xffdba8,3.8)
+ rim.position.set(1,2,-3);studio.add(rim)
+ const key=new T.DirectionalLight(0xffefdb,2.05)
  key.position.set(-2,3,3)
  studio.add(model,new T.HemisphereLight(0xffffff,0xdfd7b6,1.95),key)
  studio.background=new C([0x745a30,0x74433b,0x536445,0x456877,0x477066,0x3a5874][person.id])
- lens.position.set(0,1.57,2.42);lens.lookAt(0,1.55,0)
- const size=164,rt=new T.WebGLRenderTarget(size,size)
+ lens.position.set(0,1.67,1.96);lens.lookAt(0,1.598,0)
+ const size=320,rt=new T.WebGLRenderTarget(size,size)
  rt.texture.colorSpace=T.SRGBColorSpace
  renderer.setRenderTarget(rt);renderer.render(studio,lens)
  const data=new Uint8Array(size*size*4)
@@ -831,7 +782,7 @@ function title(){
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.5 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.6 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
