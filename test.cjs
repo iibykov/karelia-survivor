@@ -49,6 +49,7 @@ function playWeek(id){
      while(mode==='minigame'&&n++<9000){
        dt=.04;t+=dt
        keys={}
+       if(match.carry&&D(trail[8])<2)interact()
        if(match.balance){
          const v=match.lean+match.vel*.43
          if(v>.08)keys.ArrowLeft=1
@@ -77,12 +78,14 @@ function playWeek(id){
      continue
    }
    if(mode==='story'){
-     if(document.querySelector('#berries')){
-       Array.from(document.querySelectorAll('.bluefruit')).slice(0,8).forEach(b=>b.click())
-       continue
-     }
-     if(document.querySelector('#moss')){
-       document.querySelectorAll('.cap').forEach(b=>b.click())
+     if(document.querySelector('.undergrowth')){
+       const find=selector=>document.querySelector('.undergrowth '+selector+':enabled')
+       for(let k=0;k<3&&document.querySelector('.undergrowth');k++){
+         document.querySelectorAll('#plots button')[k].click()
+         while(find('.leaf'))find('.leaf').click()
+         while(find('.cap')||find('.bluefruit'))(find('.cap')||find('.bluefruit')).click()
+       }
+       if(document.querySelector('.undergrowth'))fail('foraging')
        continue
      }
      if(document.querySelector('#company')){
@@ -90,9 +93,10 @@ function playWeek(id){
        continue
      }
      if(document.querySelector('#kettle')){
-       for(const name of ['Вода','Огонь','Картошка','Лисички','Соль','Укроп']){
+       for(const name of ['Подложить','Подложить','Картошка','Лисички','Развеять дым','Дать покипеть','Дать покипеть','Подложить','Дать покипеть','Дать покипеть','Дать покипеть','Соль и укроп']){
          Array.from(document.querySelectorAll('.ingredients button')).find(b=>b.textContent===name).click()
        }
+       if(!state.soup)fail('cooking')
        continue
      }
      const btns=document.querySelectorAll('.actions button')

@@ -43,11 +43,6 @@ input{width:23px;height:23px;accent-color:#ffc861}
 
 #lean{position:fixed;bottom:65px;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:auto}
 #lean button{touch-action:none;padding:12px 23px}
-#berries{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:12px;background:#224832;border-radius:12px;margin:10px auto}
-#berries button{display:block;width:min(9vw,50px);aspect-ratio:1;border-radius:50%;padding:0;justify-self:center;box-shadow:inset -5px -5px 8px #112c4466,1px 5px 7px #031918}
-.bluefruit{background:radial-gradient(circle at 33% 24%,#b1b8ed 4%,#7077b6 21%,#2c3668 64%)}
-.unripe{background:radial-gradient(circle at 32% 28%,#d1eb75,#769944 60%)}
-#berries button:after{content:'✶';color:#172541af;font-size:19px}
 @media(max-width:500px){#lean{bottom:145px}#meters{bottom:31%}#lean button{padding:9px 18px}#nav button{font-size:11px;padding:5px}}
 
 .mini #meters{bottom:121px;padding:10px 14px;font-size:15px}
@@ -62,7 +57,7 @@ input{width:23px;height:23px;accent-color:#ffc861}
  .mini #hint{display:none}
  #speech{bottom:16%;max-width:48vw;font-size:12px}
  #speech:has(+ #tips:not([hidden])){bottom:22%}
- #berries button{width:34px}
+
 }
 @media(max-width:500px){
  .mini #meters{bottom:113px;width:86vw;font-size:14px}
@@ -86,11 +81,21 @@ input{width:23px;height:23px;accent-color:#ffc861}
 #broth{position:absolute;background:linear-gradient(#fff4a8 9%,#d99539 11%);bottom:0;width:100%;transition:height .3s}
 .boil{box-shadow:0 10px 15px #ff873b}
 .boil #broth{background:radial-gradient(ellipse at 18% 0,#fff9d8 10%,transparent 12%) 0 0/24px 24px,#df993f}
-#moss{padding:7px;display:grid;grid-template-columns:repeat(7,1fr);background:#263f29;border-radius:12px}
-#moss button{background:none;box-shadow:none;padding:6px;aspect-ratio:1}
-#moss button:after{content:'';display:block;width:100%;height:100%;border-radius:0 80%;background:linear-gradient(45deg,#90a647 48%,#647932 50%)}
-#moss .cap:after{background:radial-gradient(#9f3914,#ffad31 52%,#ffe279);border-radius:47% 60% 45% 60%;box-shadow:0 4px #ac4d26}
-#moss button:disabled{visibility:hidden}
+#heat{display:flex;gap:3px;margin:10px 0}
+#heat i{height:13px;border-radius:4px;opacity:.24;flex:1;background:#8dbfd1}
+#heat .good{background:#75e89d}#heat .hot{background:#ff8259}#heat .lit{opacity:1}
+#steps,#plots{margin:12px 0}
+.undergrowth{padding:9px;display:grid;grid-template-columns:repeat(6,1fr);background:radial-gradient(ellipse at 70% 37%,#506132,#213f29 64%,#183222);border-radius:16px;margin:10px auto;max-width:375px}
+.undergrowth button{padding:4px;box-shadow:none;background:none;aspect-ratio:1;display:grid;place-items:center}
+.undergrowth button:after{content:'';display:grid;place-items:center;width:78%;height:78%;transform:rotate(var(--tilt));box-shadow:0 3px 4px #0e201daa;border-radius:50%}
+.undergrowth .leaf:after{width:95%;height:75%;border-radius:0 85%;background:linear-gradient(40deg,#84a347 47%,#bdc777 49%,#507533 54%)}
+.undergrowth .cap:after{background:radial-gradient(#9f3914,#ffad31 52%,#ffe279);clip-path:polygon(4% 29%,21% 5%,39% 12%,59% 0,95% 16%,88% 40%,100% 75%,67% 98%,46% 88%,16% 98%,0 66%,12% 50%)}
+.undergrowth .roundcap:after{background:radial-gradient(circle at 30% 25%,#ffd486,#c66925 54%,#702a13)}
+.undergrowth .needle:after{border-radius:0 90%;width:30%;background:#c4a058}
+.undergrowth .bluefruit:after,.undergrowth .unripe:after{content:'✶';color:#172541af;background:radial-gradient(circle at 33% 24%,#b1b8ed 4%,#7077b6 21%,#2c3668 64%)}
+.undergrowth .unripe:after{background:radial-gradient(circle at 32% 28%,#d1eb75,#769944 60%)}
+.undergrowth .clue{outline:2px solid #ffdc7f;outline-offset:-3px}
+#berries button:disabled,#moss button:disabled{visibility:hidden}
 
 #seal{position:fixed;z-index:9;left:50%;top:6%;transform:translateX(-50%);background:#ffcf74;color:#19352b;padding:10px 18px;font-size:14px;font-weight:650;pointer-events:none;border-radius:20px;box-shadow:0 6px 26px #16282066;width:max-content;max-width:96vw}
 #photobar{position:fixed;z-index:4;bottom:3%;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:8px;max-width:96%;width:max-content;padding:9px 12px;background:#102e27ed;border-radius:15px;flex-wrap:wrap}
@@ -202,6 +207,8 @@ button:disabled{opacity:.52}
 .weatherRow .active{color:#ffce73;outline:1px solid #ffce73}
 .tackle .actions button{font-size:14px;padding:11px 15px}
 .tackle button span{text-wrap:balance}
+#hoist{background:#ff9854}
+@media(max-width:550px){#roads button,#lean #hoist{font-size:12px;padding:8px 7px}}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>
@@ -214,6 +221,6 @@ button:disabled{opacity:.52}
 <div id="aim"><span id="arrow">↑</span><span id="dist"></span></div>
 <div id="speech" hidden></div><div id="tips" hidden><button id="use"></button></div><div id="legend"></div>
 <div id="meters" hidden><div id="barname"></div><div class="track"><div class="zone"></div><div class="hand"></div></div><div id="score"></div></div>
-<div id="lean" hidden><button id="left">← Левее</button> <button id="right">Правее →</button></div><div id="touch" hidden><div id="stick"><div id="nub"></div></div><button id="tap">✋</button></div>
-</div><div id="roads" hidden><div id="roadtext"></div><button id="steerL">← Влево</button><button id="skip">Пропуск</button><button id="steerR">Вправо →</button></div><div id="veil"  class="title"><div id="panel"><div class="eyebrow">Карелия · Шалозеро</div><h2>Собираем снасти…</h2></div></div>
+<div id="lean" hidden><button id="hoist" hidden>Поднять · E</button><button id="left">← Левее</button> <button id="right">Правее →</button></div><div id="touch" hidden><div id="stick"><div id="nub"></div></div><button id="tap">✋</button></div>
+</div><div id="roads" hidden><div id="roadtext"></div><button id="steerL">← Влево</button><button id="gas">Газ</button><button id="skip">Пропуск</button><button id="steerR">Вправо →</button></div><div id="veil"  class="title"><div id="panel"><div class="eyebrow">Карелия · Шалозеро</div><h2>Собираем снасти…</h2></div></div>
 <script>/*BUNDLE*/</script></body></html>
