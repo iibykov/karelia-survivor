@@ -55,6 +55,7 @@ function playWeek(id){
          if(v>.08)keys.ArrowLeft=1
          if(v<-.08)keys.ArrowRight=1
        }
+       if(match.phase==='tangle')keys[match.knot.away===1?'ArrowRight':'ArrowLeft']=1
        tickRound()
        if(n%35===3)stepScene()
        if(!match||match.balance)continue
@@ -65,7 +66,6 @@ function playWeek(id){
          if(m.phase==='ready'){m.aim=0;angling.release();angling.press()}
          if(m.phase==='tangle'){
            angling.release()
-           keys[m.knot.away===1?'ArrowRight':'ArrowLeft']=1
            if(m.knot.move>=1)angling.press()
          }
          if(m.phase==='charge'&&m.power>.74)angling.release()
@@ -173,8 +173,59 @@ function testTour(){
  return g.score
 }
 
+function testFishing(){
+ const saved=localStorage.getItem('shal6save')
+ prefs.player=5;prefs.sound=false
+ const click=selector=>document.querySelector(selector).click()
+ const advance=()=>click('.actions button')
+ const step=()=>{dt=.04;t+=dt;tickRound()}
+ weekend()
+ click('#rig')
+ click('[data-opt="paint"][data-value="2"]')
+ click('[data-opt="gauge"][data-value="2"]')
+ click('[data-opt="leader"][data-value="1"]')
+ advance()
+ click('#mates')
+ const alternate=+document.querySelector('[data-mate]').dataset.mate
+ click('[data-mate]')
+ advance()
+ advance()
+ const m=match
+ if(m.log.paint!==2||m.log.gauge!==2||!m.log.leader||m.station[1].id!==alternate)throw Error('tackle')
+ click('#helm')
+ keys={KeyW:true}
+ for(let i=0;i<20;i++)step()
+ stepScene();keys={}
+ if(m.boat.y<=0||document.querySelector('#sonar').hidden)throw Error('motor map')
+ angling.press()
+ if(!m.log.anchored||m.motor)throw Error('anchor')
+ click('#dive')
+ angling.press()
+ for(let i=0;i<50;i++){if(i===19)angling.release();step()}
+ if(!m.underwaterActive||!read('dive',false))throw Error('camera')
+ drawUnder(renderer,m,camera.aspect)
+ const pike=m.school.find(f=>f.pike)
+ m.strike(pike);angling.press();angling.release();m.nextJump=0;step()
+ if(!m.jump||m.underwaterActive)throw Error('jump')
+ stepScene()
+ m.phase='net';m.fishSide=0;angling.press();step()
+ if(mode!=='tackle'||m.log.records.length!==1||m.log.board[m.id].best!==pike.catch.grams)throw Error('results')
+ for(const sort of ['n','cost','best','total']){
+   click('[data-rank="'+sort+'"]')
+   if(document.querySelectorAll('.ranking span').length!==6||!document.querySelector('.ranking .mine'))throw Error('rank')
+ }
+ const action=label=>Array.from(document.querySelectorAll('.actions button')).find(b=>b.textContent===label).click()
+ action('Открытка с уловом')
+ const src=document.querySelector('#trophy').src
+ if(!src.startsWith('data:image/jpeg')||src.length<45000)throw Error('card')
+ action('Назад');action('Ещё заброс')
+ if(match.phase!=='ready'||!match.underwater)throw Error('next cast')
+ click('#dive');angling.quit()
+ if(localStorage.getItem('shal6save')!==saved)throw Error('week overwritten')
+}
+
 async function main(){
- const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()+'\nwindow.testTour='+testTour.toString()
+ const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()+'\nwindow.testTour='+testTour.toString()+'\nwindow.testFishing='+testFishing.toString()
  const js=require('esbuild').buildSync({stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
  const html=fs.readFileSync('index.html','utf8').replace('/*BUNDLE*/',()=>js.replace(/<\/script/gi,'<\\/script'))
  const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
@@ -186,6 +237,9 @@ async function main(){
    page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
    await page.route('https://game.test/**',r=>r.fulfill({contentType:'text/html',body:html}))
    await page.goto('https://game.test/')
+   await page.evaluate(()=>window.testFishing())
+   assert.deepEqual(errors,[])
+   console.log('Fishing UI: rig, crew, helm, sonar, underwater rendering, leap, rankings, JPEG and save isolation OK')
    console.log('Range: nine centres, record, empty pouch, save isolation',await page.evaluate(()=>window.testTour()))
    for(let id=0;id<6;id++){
      const result=await page.evaluate(id=>window.playWeek(id),id)

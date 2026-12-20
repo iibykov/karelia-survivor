@@ -234,6 +234,30 @@ button:disabled{opacity:.52}
 @media(max-height:520px){.contest #meters{bottom:5px;width:270px}.contest #agenda{max-width:205px}}
 #hoist{background:#ff9854}
 @media(max-width:550px){#roads button,#lean #hoist{font-size:12px;padding:8px 7px}}
+#ship{position:absolute;right:14px;top:76px;display:grid;gap:6px}
+#spin #ship button{background:#082f29ed;border:1px solid #fff4}
+#spin #ship [aria-pressed=true]{color:#ffda8b;border-color:#ffc45a}
+#sonar{position:absolute;left:14px;top:97px;width:210px;background:#082f29ed;padding:8px;border-radius:14px;text-align:center}
+#lakeMap{border-radius:8px;height:auto;margin-bottom:4px}
+#sonar:not([hidden])~#reelUI #boxBtn{justify-content:center;font-size:13px}
+.weatherRow i{display:block;width:25px;height:12px;border-radius:80% 6px;margin:3px auto;border:1px solid #ffffff52}
+.weatherRow+p,.weatherRow+.ranking,.tackle small+p{margin-top:14px}
+.matePic{width:min(16vw,86px);display:block;border-radius:50%;margin:3px auto 6px}
+#trophy{width:100%;border-radius:9px;display:block}
+.stance span{display:block;color:#ccddd2;font-weight:450;font-size:12px}
+.tackle #panel .fishNote{font-size:14px;margin:8px 0}
+.tackle small,.tackle .actions{margin-top:10px}
+@media(max-width:600px),(max-height:520px){
+ #ship{top:68px;right:7px;gap:4px}#spin #ship button{padding:8px}
+ #sonar{left:7px;top:73px;width:154px;font-size:12px}
+ #spin #leaveRod{top:7px;right:7px}
+ #spin:has(#sonar:not([hidden])) #crewTalk{display:none}
+ .tackle .actions{gap:6px}.tackle .actions button{padding:9px 10px}
+ #spin #rodKeys button{min-height:38px}
+ .weatherRow button{padding:6px 3px;font-size:12px}
+}
+@media(max-width:600px){.tackle .baitGrid{gap:4px}.tackle .baitGrid button{padding:4px}.tackle .baitGrid svg{max-width:65px}.tackle #panel h2{margin:8px 0 12px}.tackle #panel small{font-size:12px}}
+@media(max-height:520px) and (min-width:601px){#crewTalk{max-width:36vw}#ship{top:9px;right:69px;display:flex}#spin #ship button{padding:7px 5px}#spin #crewTalk{top:62px}}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>

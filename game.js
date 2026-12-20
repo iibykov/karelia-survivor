@@ -4,8 +4,9 @@ import {routine,recollect,traits} from './camp.js'
 import {suspension,balanceCrew,chain,safeLoad} from './adventures.js'
 import {fishingScene} from './boat.js'
 import {collection,keepsakes,postcard} from './journal.js'
+import {underwater,fishModel,fishLength} from './underwater.js'
 import {fishingUI} from './spinner-ui.js'
-import {waters,fishingBook} from './spinning.js'
+import {waters,lures,fishingBook} from './spinning.js'
 import {campGames} from './activities.js'
 import {stories,evening,detours,greetings,personal,tableTalk,nightA,reports,onTheWay} from './stories.js'
 import {atmosphere} from './atmosphere.js'
@@ -483,6 +484,7 @@ box(8,Y+1.35,-2.36,4.4,.11,.44,0x89583b)
 for(let x of [6.13,9.87])box(x,Y+.68,-2.36,.1,1.36,.12,0x765533)
 flush()
 bar([0,0,0],[0,.32,0],.048,wood);for(let s of [-1,1]){bar([0,.27,0],[s*.18,.55,0],.04,wood);bar([s*.18,.55,0],[0,.47,.29],.013,iron)}flush(sling)
+const drawUnder=underwater()
 const renderSpinning=fishingScene({scene,bar,blob,box,cy,flush,group,animateMan})
 for(let i=0;i<120;i++){
  const a=rand()*50-25
@@ -491,7 +493,7 @@ for(let i=0;i<120;i++){
 flush(scene,false)
 const {kitchen,divide,mushrooms,berryGame}=campGames({panel,resume,next,tone,story,ctx:()=>({state,easy:prefs.easy})})
 const angling=fishingUI({
- panel,tone,save:checkpoint,read,write,random:rand,
+ panel,tone,save:checkpoint,read,write,random:rand,face:id=>portrait(crew[id]),trophy,
  ctx:()=>({state,crew,touch,tease:prefs.tease,easy:prefs.easy}),
  move:w=>changePosition([w.x,w.z],w.yaw),
  anchor:rock=>{if(prefs.sound){anchorAudio?.pause();anchorAudio=new Audio(sounds[rock?0:1]);anchorAudio.play().catch(()=>{})}},
@@ -729,6 +731,64 @@ function photo(){
  $('#backphoto').onclick=resume
  $('#zoom').oninput=e=>{camera.fov=+e.target.value;camera.updateProjectionMatrix()}
 }
+// Render the lake and the posed pair separately so the postcard keeps
+// its framing on a phone, irrespective of the player's gameplay camera.
+const anglers=[]
+function trophy(record){
+ const {player:id,grams,name}=record
+ const water=waters[record.spot??0],yaw=water.yaw
+ const w=1200,h=800,rt=new T.WebGLRenderTarget(w,h,{samples:2})
+ rt.texture.colorSpace=T.SRGBColorSpace
+ const view=new T.PerspectiveCamera(54,w/h,.1,3200)
+ view.position.set(water.x+sin(yaw)*8,1.28,water.z+cos(yaw)*8)
+ view.lookAt(view.position.x+sin(yaw),1.22,view.position.z+cos(yaw))
+ const studio=new T.Scene(),lens=new T.PerspectiveCamera(30,w/h,.04,10)
+ const model=anglers[id]??=makeActor(studio,id)
+ studio.add(model)
+ const {hands,head}=model.userData
+ const len=fishLength(record)*1.2
+ const fish=fishModel(name==='Щука')
+ hands.forEach((arm,i)=>{
+   const reach=Math.min(.235,len*.26)
+   arm.quaternion.setFromUnitVectors(new V(0,-1,0),new V((i?reach:-reach)-arm.position.x,-.245,.46).normalize())
+ })
+ head.rotation.set(.029,-.12,.048)
+ fish.scale.setScalar(len);fish.position.set(0,1.142,.538);fish.rotation.z=.049
+ const light=new T.DirectionalLight(0xffefd7,2.1),rim=new T.DirectionalLight(0xffcb88,3.8)
+ light.position.set(-2,3,3);rim.position.set(1,2,-3)
+ studio.add(fish,light,rim,new T.HemisphereLight(0xfffffa,0xd5ccaf,1.75))
+ lens.position.set(-.04,1.4,3.07);lens.lookAt(-.264,1.367,0)
+ const data=new Uint8Array(w*h*4),clear=renderer.autoClear
+ const hidden=[...crew.map(c=>c.m),boat,tow],visible=hidden.map(o=>o.visible)
+ const oldSky=sky.position.clone()
+ try{
+   renderSpinning({m:null})
+   hidden.forEach(o=>o.visible=false)
+   sky.position.copy(view.position)
+   renderer.setRenderTarget(rt);renderer.render(scene,view)
+   renderer.autoClear=false;renderer.clearDepth();renderer.render(studio,lens)
+   renderer.readRenderTargetPixels(rt,0,0,w,h,data)
+ }finally{
+   renderer.setRenderTarget(null);renderer.autoClear=clear;rt.dispose()
+   hidden.forEach((o,i)=>o.visible=visible[i]);sky.position.copy(oldSky)
+   studio.remove(model)
+ }
+ const card=document.createElement('canvas'),g=card.getContext('2d')
+ card.width=w;card.height=h
+ const pixels=g.createImageData(w,h)
+ for(let row=0;row<h;row++)pixels.data.set(data.subarray(row*w*4,(row+1)*w*4),(h-row-1)*w*4)
+ g.putImageData(pixels,0,0)
+ const fade=g.createLinearGradient(0,0,0,h)
+ fade.addColorStop(0,'#08282555');fade.addColorStop(.28,'#08282500');fade.addColorStop(.6,'#08282500');fade.addColorStop(1,'#062522f5')
+ g.fillStyle=fade;g.fillRect(0,0,w,h)
+ g.strokeStyle='#fffbdfac';g.lineWidth=2;g.strokeRect(21,21,w-42,h-42)
+ g.fillStyle='#103934';g.fillRect(54,58,358,54)
+ g.fillStyle='#ffe0a2';g.font='bold 22px system-ui';g.fillText('КАРЕЛИЯ   /   ШАЛОЗЕРО',76,93)
+ g.fillStyle='#fff7e2';g.font='bold 76px Georgia';g.fillText(name+' · '+grams+' г',58,675)
+ g.font='500 29px system-ui';g.fillStyle='#ffdb90'
+ g.fillText(crew[id].name+'   /   '+water.name+'   /   '+(record.rig??lures[record.bait].name),62,739)
+ return card.toDataURL('image/jpeg',.94)
+}
 const portraits=[]
 function portrait(person,angle=null,full=false){
  if(angle===null&&portraits[person.id])return portraits[person.id]
@@ -812,7 +872,7 @@ function title(){
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.6 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 1.7 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -1302,7 +1362,7 @@ canvas.onpointerdown=e=>{
    ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)
    if(ray.ray.intersectPlane(new T.Plane(new V(0,1,0),0),p)){
      const x=p.x-state.x,z=p.z-state.z
-     m.aimAt(-x*cos(a)+z*sin(a),x*sin(a)+z*cos(a))
+     m.aimAt(-x*cos(a)+z*sin(a)-m.boat.x,x*sin(a)+z*cos(a)-m.boat.y)
    }
    return
  }
@@ -1492,7 +1552,8 @@ function stepScene(){
  glass.opacity=.87*dusk
  lamp.intensity=4+dusk*17
  const near=Math.max(0,1-land(x,z)/23)
- mixSound?.(prefs.sound&&!document.hidden&&['play','minigame','drive'].includes(mode),t,journey?1:walking,aboard,near,cl(1-hypot(x,z)/11,0,1),rain,at(3,3)&&D(target())<50,!!journey)
+ const soundSpeed=match?.motor ? .32+.21*hypot(match.driveX,match.driveY) : walking
+ mixSound?.(prefs.sound&&!document.hidden&&['play','minigame','drive'].includes(mode),t,journey?1:soundSpeed,aboard,near,cl(1-hypot(x,z)/11,0,1),rain,at(3,3)&&D(target())<50,!!journey)
  renderer.shadowMap.enabled=!prefs.eco
  sun.castShadow=!aboard&&!prefs.eco
  const wooded=cl((land(x,z)-12)/40,0,1)*cl((hypot(x,z)-10)/24,0,1)
@@ -1771,11 +1832,16 @@ function run(now){
  if(mode==='drive')driveTick()
  if(mode==='play'){move();chatWhileMoving()}
  if(mode==='play'||mode==='minigame'){
-  if(!match?.tour)updateHud();if(mode==='minigame'){tickRound()}
+  if(!match?.tour&&!match?.fish)updateHud();if(mode==='minigame'){tickRound()}
   if(prefs.sound&&t>ambient&&mode==='play'){
    ambient=t+4+rand()*7
    if(!state.aboard){tone(1900,.18,.012,2610);tone(1840,.2,.012,2240,.21)}
   }
+ }
+ if(match?.fish&&match.underwaterActive){
+   drawUnder(renderer,match,camera.aspect)
+   requestAnimationFrame(run)
+   return
  }
  stepScene()
  weather.reflect(renderer,camera,state.aboard||land(state.x,state.z)<30,t,prefs.eco)

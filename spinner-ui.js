@@ -1,9 +1,12 @@
 
-import {lures,rigs,waters,groundDepth,Spin,scoreFish,fishingBook} from './spinning.js'
+import {lures,rigs,waters,prepare,rigName,lines,colours,prices,Spin,scoreFish,fishingBook} from './spinning.js'
+import {seating} from './casting.js'
+import {depthAt,habitat,timber} from './lake.js'
+const beds={rock:'Камни',weeds:'Трава',mud:'Ил',sand:'Песок'}
 const el=id=>document.getElementById(id)
 const pc=x=>Math.round(x*100)+'%'
-function drawing(i){
- const item=lures[i]
+function drawing(i,paint=i){
+ const item=i<2?{colour:colours[paint][1]}:lures[i]
  const metal=i<2?'<path d="M37 24 L102 24" stroke="#fff"/><path d="M48 20 Q86 -5 92 16 Q89 35 48 20Z"/><rect x="76" y="21" width="32" height="8" rx="4"/><circle cx="74" cy="13" r="3" fill="#b13b2c"/><circle cx="84" cy="15" r="2" fill="#b13b2c"/>':
    i===2?'<path d="M31 24 Q52 -6 106 23 Q54 55 31 24Z"/><path d="M56 31 Q66 8 82 18" fill="none" stroke="#fce4bf" stroke-width="3"/>':
    '<circle cx="36" cy="22" r="12" fill="#979f9c"/><path d="M42 17 Q55 9 99 23 L113 9 L115 36 L99 25 Q55 34 42 27Z"/><path d="M43 18 Q75 -9 64 10" fill="none" stroke="#f9faf8"/>'
@@ -24,10 +27,14 @@ function specimen(f){
 }
 export function fishingUI(api){
  const {panel,tone,save,ctx,close,read,write}=api
- let held=false,side=0,lift=false,round=null,lastBait,comment='',until=0
+ let reverse=false,held=false,side=0,lift=false,round=null,lastBait,comment='',until=0
  const ui=document.createElement('div')
  ui.id='spin';ui.hidden=true
  ui.innerHTML=`<div class="waterInfo"><b id="spot"></b><span id="wind"></span></div>
+ <div id="ship">
+ <button id="dive"></button><button id="helm"></button><button id="anchor"></button>
+ </div>
+ <div id="sonar" hidden><canvas width="240" height="216" id="lakeMap"></canvas><div id="sounding"></div></div>
  <div id="crewTalk" hidden></div>
  <button id="leaveRod" aria-label="Отложить спиннинг">×</button>
  <div id="sector"><svg viewBox="-35 -44 70 48" aria-label="Схема заброса сверху"></svg><div id="risk"></div></div>
@@ -61,6 +68,55 @@ export function fishingUI(api){
    el('risk').textContent=danger?ctx().crew[danger.id].name+' · '+(m.phase==='tangle'?'перехлёст':danger.crossed?'пересечение':'слишком близко'):'Выбери точку на схеме'
    el('risk').style.color=danger?'#ffab88':'#d5e5db'
  }
+ function toggleCamera(){
+   round.underwater=!round.underwater;write('dive',round.underwater)
+   if(round.underwater&&round.phase==='ready')round.say('Камера нырнёт вслед за приманкой.')
+   draw()
+ }
+ function toggleAnchor(){
+   if(round.phase!=='ready')return
+   round.anchor(!round.log.anchored)
+   if(round.log.anchored)api.anchor(round.bed==='rock')
+   round.say(round.log.anchored?(round.bed==='rock'?'Бряк! Встали на камни.':'Глухой удар. '+beds[round.bed]+'.'):'Якорь поднят. Лодку сносит ветром.')
+   draw()
+ }
+ function motor(){
+   if(round.phase!=='ready')return
+   clear();round.helm();round.message=''
+   draw()
+ }
+ el('dive').onclick=toggleCamera
+ el('helm').onclick=motor
+ el('anchor').onclick=toggleAnchor
+ const maps=[]
+ function sonar(m){
+   const site=m.site,g=el('lakeMap').getContext('2d')
+   if(!maps[site]){
+     const base=maps[site]=document.createElement('canvas')
+     base.width=240;base.height=216
+     const c=base.getContext('2d')
+     for(let i=0;i<240;i+=2)for(let j=0;j<216;j+=2){
+       const x=i/6-20,y=20-j/6,d=depthAt(site,x,y),kind=habitat(site,x,y)
+       const light=62-d*6
+       c.fillStyle=kind==='weeds'?'#557848':kind==='rock'?'#b49662':'hsl(184 49% '+light+'%)'
+       if(Math.abs(d-Math.round(d))<.035)c.fillStyle='#badcd384'
+       c.fillRect(i,j,2,2)
+     }
+     c.strokeStyle='#e7d8ac';c.lineWidth=3
+     for(const [x,y,l,a] of timber[site]){
+       c.save();c.translate((x+20)*6,(20-y)*6);c.rotate(-a)
+       c.beginPath();c.moveTo(-l*3,0);c.lineTo(l*3,0);c.stroke();c.restore()
+     }
+     c.font='bold 14px system-ui';c.fillStyle='#fff'
+     for(let i=22;i<240;i+=64)for(let j=23;j<216;j+=58){
+       c.fillText(depthAt(site,i/6-20,20-j/6).toFixed(1),i-10,j)
+     }
+   }
+   g.drawImage(maps[site],0,0)
+   g.fillStyle='#ffcc64';g.lineWidth=3;g.strokeStyle='#113c37'
+   g.beginPath();g.arc(120+m.boat.x*6,120-m.boat.y*6,8,0,Math.PI*2);g.fill();g.stroke()
+   el('sounding').textContent=beds[m.bed]+' · '+m.floor.toFixed(1)+' м'
+ }
  const buttons=[['turnL',-1],['turnR',1],['raise',2],['windUp',0]]
  for(const [id,k] of buttons){
    const b=el(id)
@@ -72,10 +128,11 @@ export function fishingUI(api){
    }
    b.onlostpointercapture=()=>{if(!k)release();else if(k===2)lift=false;else side=0}
  }
- function clear(){held=lift=false;side=0}
+ function clear(){reverse=held=lift=false;side=0}
  function press(){
    if(!round||held)return
    if(round.phase==='empty'){box();return}
+   if(round.motor){toggleAnchor();return}
    held=true
    round.press()
    if(round.phase==='fight')tone(520,.15,.06,1100)
@@ -86,16 +143,54 @@ export function fishingUI(api){
  }
  el('leaveRod').onclick=quit
  el('clutch').oninput=e=>{if(round)round.log.brake=+e.target.value/100}
- el('boxBtn').onclick=()=>{if(round?.phase==='ready'||round?.phase==='empty')box()}
- function scoreboard(L){
-   return '<div class="ranking">'+L.board.map((f,id)=>({...f,id})).sort((a,b)=>b.total-a.total).map(f=>
-    '<span class="'+(f.id===ctx().state.player?'mine':'')+'">'+ctx().crew[f.id].name+' <b>'+f.n+' шт. · '+f.total+' г</b></span>').join('')+'</div>'
+ el('boxBtn').onpointerdown=e=>{
+   if(round?.motor){e.currentTarget.setPointerCapture(e.pointerId);reverse=true}
+ }
+ el('boxBtn').onlostpointercapture=()=>reverse=false
+ el('boxBtn').onclick=()=>{if(!round?.motor&&(round?.phase==='ready'||round?.phase==='empty'))box()}
+ const categories={total:'Вес',best:'Трофей',n:'Штук',cost:'Потери'}
+ function scoreboard(L,sort){
+   const rows=L.board.map((f,id)=>({...f,id})).sort((a,b)=>sort==='cost'?a.cost-b.cost||b.n-a.n:b[sort]-a[sort])
+   let rank=1
+   return '<div class="weatherRow">'+Object.entries(categories).map(([id,name])=>'<button data-rank="'+id+'" class="'+(id===sort?'active':'')+'">'+name+'</button>').join('')+'</div>'+
+    '<div class="ranking">'+rows.map((f,i)=>{
+      if(i&&rows[i-1][sort]!==f[sort])rank=i+1
+      const value=sort==='cost'?f.lost+' шт. · '+f.cost+' ₽':sort==='n'?f.n+' шт.':f[sort]+' г'
+      return '<span class="'+(f.id===ctx().state.player?'mine':'')+'">'+rank+' · '+ctx().crew[f.id].name+' <b>'+value+'</b></span>'
+    }).join('')+'</div>'
+ }
+ function rig(L){
+   const row=(field,items)=>'<div class="weatherRow">'+items.map((name,i)=>'<button data-opt="'+field+'" data-value="'+i+'" class="'+(i===L[field]?'active':'')+'">'+name+'</button>').join('')+'</div>'
+   panel('Снасти · '+rigName(L),'Оснастка',
+     (L.slot<2?'<p>Лепесток Mepps</p>'+row('paint',colours.map(([name,color])=>'<i style="background:'+color+'"></i>'+name))+
+     '<small>Утром и вечером попробуй серебро. В дождь пригодится золото, в полдень — медь или тёмный лепесток.</small>':'')+
+     '<p>Леска · до '+(rigs[L.rig].line*lines[L.gauge][1]).toFixed(1)+' кг</p>'+row('gauge',lines.map(l=>l[0]))+
+     '<small>Тонкая леска менее заметна. Толстая выдержит более сильный рывок.</small>'+
+     '<p>Поводок</p>'+row('leader',['Без поводка','Стальной'])+
+     '<small>Сталь спасает от щучьих зубов, но настораживает окуня. Потеря этой приманки обойдётся в '+prices[L.slot]+' игровых ₽.</small>',
+     [['К снастям',box],['К забросу',launch]],'tackle')
+   document.querySelectorAll('[data-opt]').forEach(b=>b.onclick=()=>{L[b.dataset.opt]=+b.dataset.value;rig(L)})
+   document.querySelector('.actions button:last-child').disabled=!L.stock[L.slot]||L.rig===0&&L.slot===2
+ }
+ function boatmates(L,slot=0){
+   const {crew,state:s}=ctx(),seats=seating(s.player,L.bow,L.mates)
+   const card=(id,i,attr)=>'<button '+attr+'="'+i+'" class="'+(attr==='data-seat'&&slot===i?'active':'')+'"><img class="matePic" src="'+api.face(id)+'">'+crew[id].name+'</button>'
+   panel('Экипаж · '+crew[s.player].name,'Кого берём с собой?',
+    '<p>Выбери напарника в своей лодке</p><div class="weatherRow">'+L.mates.map((id,i)=>card(id,i,'data-seat')).join('')+'</div>'+
+    '<p>С кем поменять его местами?</p><div class="weatherRow">'+seats.slice(3).map(({id})=>card(id,id,'data-mate')).join('')+'</div>'+
+    '<small>Вторая тройка ловит рядом. У всех свой счёт, а лески иногда общие.</small>',
+    [['Готово',box],['Поменять напарников местами',()=>{L.mates.reverse();boatmates(L,slot)}]],'tackle')
+   document.querySelectorAll('[data-seat]').forEach(b=>b.onclick=()=>boatmates(L,+b.dataset.seat))
+   document.querySelectorAll('[data-mate]').forEach(b=>b.onclick=()=>{L.mates[slot]=+b.dataset.mate;boatmates(L,1-slot)})
  }
  function box(){
    clear();ui.hidden=true;api.set(null)
    const {state:s,crew}=ctx(),L=s.afterFish??=fishingBook(s.player)
+   prepare(L)
+   if(round?.motor)round.helm()
    const donor=s.player===1?0:1
    L.bow??=[2,3].includes(s.player)
+   L.mates=seating(s.player,L.bow,L.mates).slice(1,3).map(v=>v.id)
    const water=waters[L.spot]
    const actions=[['К забросу',launch]]
    if(!L.stock[L.slot])actions[0]=['Попросить у '+(donor?'Андрея':'Чиха'),()=>{
@@ -105,39 +200,42 @@ export function fishingUI(api){
    if(!s.fishing&&L.board[s.player].n)actions.push(['Пора домой',()=>{round=null;api.home()}])
    actions.push(['Улов',()=>results(null)],['Назад',quit])
    panel(water.name+' · '+water.bed,'Коробка со снастями',
-     '<div class="baitGrid">'+lures.map((l,i)=>'<button data-bait="'+i+'" class="'+(i===L.slot?'active':'')+'">'+drawing(i)+'<b>'+l.name+'</b><span>'+l.type+' · '+l.g+' г</span><em>'+(L.stock[i]?'× '+L.stock[i]:'Одолжить')+'</em></button>').join('')+'</div>'+
-     '<div class="rigs">'+rigs.map((o,i)=>'<button data-rod="'+i+'" class="'+(i===L.rig?'active':'')+'">'+o.name+'<span>'+o.length.toFixed(2)+' м · '+o.test+' · '+o.line+' кг</span></button>').join('')+'</div>'+
+     '<div class="baitGrid">'+lures.map((l,i)=>'<button data-bait="'+i+'" class="'+(i===L.slot?'active':'')+'">'+drawing(i,i===L.slot?L.paint:i)+'<b>'+l.name+'</b><span>'+l.type+' · '+l.g+' г</span><em>'+(L.stock[i]?'× '+L.stock[i]:'Одолжить')+'</em></button>').join('')+'</div>'+
+     '<div class="rigs">'+rigs.map((o,i)=>'<button data-rod="'+i+'" class="'+(i===L.rig?'active':'')+'">'+o.name+'<span>'+o.length.toFixed(2)+' м · '+o.test+' · '+(o.line*lines[L.gauge][1]).toFixed(1)+' кг</span></button>').join('')+'</div>'+
      (s.fishing?'<div class="weatherRow">'+['Утро','Полдень','Вечер','Дождь'].map((name,i)=>'<button data-sky="'+i+'" class="'+((L.sky??2)===i?'active':'')+'">'+name+'</button>').join('')+'</div>':'')+
+     '<div class="weatherRow stance"><button id="rig">Оснастка<span>'+(L.slot<2?colours[L.paint][0]+' · ':'')+lines[L.gauge][0]+(L.leader?' · сталь':'')+'</span></button><button id="mates">Экипаж<span>'+L.mates.map(i=>crew[i].name).join(' · ')+'</span></button></div>'+
      '<div class="weatherRow stance"><button id="stance">'+(L.bow?'Сижу на носу · Встать':'Стою в лодке · Сесть на нос')+'</button></div>'+
      '<p class="fishNote">'+(L.rig===0&&L.slot===2?'Колебалка тяжелее теста. Выбери «Универсал».':water.hint)+'</p><small>Укажи цель на воде или схеме. Голубые линии — друзья, красный цвет — риск перехлёста. Зажми заброс и отпусти у метки. Дай блесне опуститься, мотай. На удар отпусти и нажми снова.</small>',actions,'tackle')
+   el('rig').onclick=()=>rig(L)
+   el('mates').onclick=()=>boatmates(L)
    el('stance').onclick=()=>{L.bow=!L.bow;box()}
    document.querySelectorAll('[data-sky]').forEach(k=>k.onclick=()=>{
      L.sky=+k.dataset.sky;L.hour=[8,13,20.25,15][L.sky];L.rain=L.sky===3;box()
    })
-   document.querySelectorAll('[data-bait]').forEach(b=>b.onclick=()=>{L.slot=+b.dataset.bait;box()})
+   document.querySelectorAll('[data-bait]').forEach(b=>b.onclick=()=>{if(L.slot!==+b.dataset.bait){L.slot=+b.dataset.bait;if(L.slot<2)L.paint=L.slot}box()})
    document.querySelectorAll('[data-rod]').forEach(b=>b.onclick=()=>{L.rig=+b.dataset.rod;box()})
    document.querySelector('.actions button').disabled=L.rig===0&&L.slot===2
  }
  function choosePlace(L){
    panel('Свободная рыбалка','Куда плывём?', '<p>Опусти якорь на новой точке. Звон выдаёт камни, глухой удар — мягкое дно.</p>',
     [...waters.map((w,i)=>[w.name,()=>{
-      L.spot=i;round=null
+      L.spot=i;L.position={x:0,y:0};L.anchored=true;round=null
       api.move(w)
-      api.anchor(i===0)
+      api.anchor(habitat(i,0,0)==='rock')
       box()
     }]),['К снастям',box]],'tackle')
  }
  function launch(){
    const {state:s,easy}=ctx(),L=s.afterFish
-   if(!round||round.site!==L.spot||round.log!==L)round=new Spin(L,s.player,api.random,easy)
+   if(!round||round.site!==L.spot||round.log!==L||round.id!==s.player)round=new Spin(L,s.player,api.random,easy)
+   round.underwater=read('dive',false)
    round.updateLines()
    if(round.phase==='empty'||round.phase==='landed'){round.ready('');round.streak=0}
    clear();api.set(round);ui.hidden=false
    round.savedLosses=L.losses
    el('spot').textContent=round.water.name
-   el('wind').textContent='Ветер '+(round.wind<0?'← ':'→ ')+Math.abs(round.wind).toFixed(1)+' м/с'
    el('clutch').value=L.brake*100
-   el('boxBtn').innerHTML=drawing(L.slot)+'<span>'+round.bait.name+'</span>'
+   chart.dataset.frame=el('boxBtn').dataset.icon=''
    if(ctx().tease&&until<=0&&L.slot<2&&L.casts===0){
      comment=(s.player===1?'Чих':'Андрей')+' · '+(L.slot?'На пятёрку? Четвёрка обидится.':'Мепс четвёрка. Если не клюёт — пятёрка. Потом опять четвёрка.')
      until=4.8
@@ -145,25 +243,36 @@ export function fishingUI(api){
    lastBait=L.slot
    draw()
  }
- function results(fish){
+ function results(fish,sort='total'){
    const {state:s}=ctx(),L=s.afterFish
    const actions=[]
    if(!s.fishing&&L.board[s.player].n)actions.push(['Пора домой',()=>{round=null;api.home()}])
    actions.push(['К снастям',box])
    if(fish)actions.push(['Ещё заброс',launch])
+   const last=L.records.at(-1)
+   if(last)actions.push(['Открытка с уловом',()=>{
+     const image=api.trophy(last)
+     panel('Карелия · Шалозеро','На память',
+       '<img id="trophy" alt="Рыбак с уловом" src="'+image+'">',
+       [['Сохранить JPEG',()=>{const a=document.createElement('a');a.href=image;a.download='Karelia-'+last.grams+'g.jpg';a.click()}],['Назад',()=>results(fish,sort)]],'tackle')
+   }])
    if(s.fishing)actions.push(['В меню',quit])
    const top=read('trophies',{})
    const stats=['Окунь','Щука'].map(name=>name+' '+(top[name]?top[name].grams+' г · '+top[name].bait:'—')).join(' / ')
    panel('Шалозеро · '+L.casts+' забр. · Потери '+L.losses+' · Перехлёсты '+(L.tangles||0),fish?fish.name+' · '+fish.grams+' г':'Взвешивание',
-    (fish?specimen(fish)+'<p>'+lures[L.slot].name+' · '+waters[L.spot].name+'</p>':'')+scoreboard(L)+'<small>Личные рекорды за все выезды<br>'+stats+'</small>',actions,'tackle')
+    (fish?specimen(fish)+'<p>'+rigName(L)+' · '+waters[L.spot].name+'</p>':'')+scoreboard(L,sort)+(sort==='cost'?'<small>Выигрывает самый бережливый. Цены в игровых рублях.</small>':'')+'<small>Личные рекорды за все выезды<br>'+stats+'</small>',actions,'tackle')
+   document.querySelectorAll('[data-rank]').forEach(b=>b.onclick=()=>results(fish,b.dataset.rank))
  }
  function tick(dt,keys){
    const m=round
    if(!m)return
-   const phase=m.phase
+   const phase=m.phase,leaping=m.jump>0,crank=m.crank
    const dir=side+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
-   m.lift=lift||keys.KeyW||keys.ArrowUp
-   m.tick(dt,held,Math.sign(dir),lift||keys.KeyW||keys.ArrowUp)
+   const up=!!(lift||keys.KeyW||keys.ArrowUp)
+   m.lift=!m.motor&&up
+   m.tick(dt,held,Math.sign(dir),m.lift,Number(up)-Number(!!(reverse||keys.KeyS||keys.ArrowDown)))
+   if(Math.floor(m.crank/1.6)!==Math.floor(crank/1.6))tone(1070,.022,.011,490,0,'triangle')
+   if(!leaping&&m.jump>0)tone(116,.3,.095,52)
    if(m.companion){
      comment=ctx().crew[m.companion.id].name+' · '+m.companion.name+', '+m.companion.grams+' г'
      until=3
@@ -183,10 +292,10 @@ export function fishingUI(api){
    }
    if(m.phase==='landed'){
      const L=m.log,f=m.hooked
-     scoreFish(L,m.id,f);L.records.push({...f,bait:lastBait,player:m.id})
+     scoreFish(L,m.id,f);L.records.push({...f,bait:lastBait,rig:rigName(L),player:m.id,spot:L.spot})
      const top=read('trophies',{})
      if(!top[f.name]||top[f.name].grams<f.grams){
-       top[f.name]={...f,bait:lures[lastBait].name};write('trophies',top)
+       top[f.name]={...f,bait:rigName(L)};write('trophies',top)
      }
      ui.hidden=true;clear();api.set(null);save();results(f);return
    }
@@ -194,27 +303,47 @@ export function fishingUI(api){
  }
  function draw(){
    const m=round,p=m.phase,ready=p==='ready',busy=['fight','net'].includes(p)
-   const show=ready||p==='charge'||p==='tangle'
-   el('depth').hidden=show;el('sector').hidden=!show
-   if(show)plan(m)
+   const show=!m.motor&&(ready||p==='charge'||p==='tangle')
+   el('sonar').hidden=!m.motor
+   if(m.motor)sonar(m)
+   const pcKeys=!ctx().touch
+   el('dive').textContent=(m.underwater?'✓ ':'')+'Под водой'+(pcKeys?' · C':'')
+   el('dive').setAttribute('aria-pressed',String(m.underwater))
+   el('helm').hidden=!ready
+   el('helm').textContent=(m.motor?'Заглушить':'Мотор')+(pcKeys?' · M':'')
+   el('anchor').textContent=(m.log.anchored?'Снять якорь':'Бросить якорь')+(pcKeys?' · R':'')
+   el('anchor').hidden=!ready||m.motor
+   el('wind').textContent=(m.wind<0?'← ':'→ ')+Math.abs(m.wind).toFixed(1)+' м/с · '+(m.motor?'На ходу':m.log.anchored?'На якоре':'Дрейф')
+   el('dragLabel').hidden=el('lineBar').hidden=m.motor
+   el('raise').textContent=m.motor?'↑ Вперёд':'↑ Подъём'
+   const icon=m.motor?'motor':m.log.slot+'-'+m.log.paint
+   if(el('boxBtn').dataset.icon!==icon){
+     el('boxBtn').dataset.icon=icon
+     el('boxBtn').innerHTML=m.motor?'↓ Назад':drawing(m.log.slot,m.log.paint)+'<span>'+m.bait.name+'</span>'
+   }
+   el('depth').hidden=show||m.motor;el('sector').hidden=!show
+   if(show){
+     const key=[p,m.aim,m.power,m.targetRange,m.log.bow,Math.floor(m.elapsed*12)].join('/')
+     if(chart.dataset.frame!==key){plan(m);chart.dataset.frame=key}
+   }
    const k=m.knot,sideHint=k?.away===1?'вправо ▶':'влево ◀'
-   const info={
+   const info=m.motor?['Ищем место · '+m.floor.toFixed(1)+' м',(pcKeys?'WASD или стрелки. ':'')+'Чем темнее вода, тем глубже. Мотор пугает рыбу.','Якорь']:{
      ready:['Заброс · '+Math.round(m.aim*57.3)+'° · '+Math.round(m.targetRange)+' м','Стрелки или касание воды. Зажми до метки и отпусти.','Заброс'],
      charge:['Замах · '+Math.round(m.range)+' м',m.forecast().hazard?'Чужая леска! Смени угол или брось короче.':'Отпусти у метки '+Math.round(m.targetRange)+' м.','Отпусти'],
      flight:['В полёте',m.braked?'Притормозили. Дай приманке заглубиться.':'Ещё одно нажатие укоротит заброс.',m.braked?'Полёт':'Тормоз'],
      tangle:['Перехлёст · '+(k?ctx().crew[k.id].name:''),k?.pull>.28?'Отпусти подмотку! Узел затягивается.':k?.loose<1?'Не мотай. Дай леске слабину.':k?.move<1?'Удерживай '+sideHint+', чтобы развести лески.':'Теперь нажми подмотку, чтобы освободиться.',k?.move>=1?'Снять узел':'Отпусти'],
      retrieve:['Проводка · '+m.dist.toFixed(1)+' м',m.depth>=m.bottom-.08?'Дно! Подними вершинку, чтобы избежать зацепа.':'Держи подмотку. Пауза заглубляет приманку.','Мотать'],
      bite:['Удар!','Отпусти и нажми ещё раз.','Подсечь!'],
-     snag:['Зацеп!','Дай слабину на мгновение и дёрни.','Отцепить'],
+     snag:['Зацеп · '+m.snag,'Дай слабину на мгновение и дёрни.','Отцепить'],
      empty:['Оборвалась леска','В коробке можно взять другую или попросить у друга.','Снасти'],
-     fight:['До лодки '+m.dist.toFixed(1)+' м · '+pc(m.tension),m.tension>.88?'Ослабь! Не мотай на рывке.':m.tension<.23?'Слабина! Подмотай или подними вершинку.':'Держи натяжение в зелёной зоне. Регулируй фрикцион.','Мотать'],
+     fight:[(m.jump?'Свечка! ':'До лодки ')+m.dist.toFixed(1)+' м · '+pc(m.tension),m.tension>.88?'Ослабь! Не мотай на рывке.':m.tension<.23?'Слабина! Подмотай или подними вершинку.':'Держи натяжение в зелёной зоне. Регулируй фрикцион.','Мотать'],
      net:['Подсачек','Нажми, когда метка войдёт в середину.','Подхватить']
    }[p]
    el('stageLabel').textContent=info[0]
    el('instruction').textContent=m.message&&(['ready','retrieve','empty'].includes(p))?m.message:info[1]
    el('windUp').textContent=info[2]+(ctx().touch?'':' · E')
    el('brake').textContent=pc(m.log.brake)
-   el('crewTalk').hidden=until<=0
+   el('crewTalk').hidden=until<=0||p==='bite'||p==='net'
    if(until>0)el('crewTalk').textContent=comment
    el('boxBtn').disabled=!ready&&p!=='empty'
    el('spin').dataset.phase=p
@@ -227,19 +356,23 @@ export function fishingUI(api){
    }
    const progress=p==='tangle'?(k.loose*.25+k.move*.75):busy?p==='net'?.5+m.fishSide*.5:m.tension/1.18:ready?.5+m.aim/2:p==='charge'?m.power:m.dist/46
    el('lineBar').querySelector('b').style.left=pc(Math.max(0,Math.min(progress,1)))
-   const points=Array.from({length:43},(_,i)=>(i*5.55)+','+(9+groundDepth(m.site,i,m.aim)*7.5)).join(' ')
-   const key=m.site+'-'+m.aim.toFixed(2)
+   if(show||m.motor)return
+   const key=[m.site,m.aim.toFixed(2),busy?m.fishSide.toFixed(1):0,m.boat.x.toFixed(1),m.boat.y.toFixed(1),m.log.bow,m.wind].join('/')
    if(el('profile').dataset.key!==key){
+    const points=Array.from({length:43},(_,i)=>(i*5.55)+','+(9+m.soundDepth(i)*7.5)).join(' ')
     el('profile').dataset.key=key
     el('profile').innerHTML='<path d="M0 9H240" stroke="#a9e3de"/><polygon points="0,75 '+points+' 240,75" fill="#a28d63"/><polyline points="'+points+'" fill="none" stroke="#ead4a6"/><circle cx="'+Math.min(235,(ready?18:m.dist)*5.55)+'" cy="'+(8+m.depth*7.5)+'" r="3.8" fill="#ffcc5e"/>'
    }
    const dot=el('profile').querySelector('circle')
    dot.setAttribute('cx',Math.min(235,(ready?18:m.dist)*5.55))
    dot.setAttribute('cy',8+m.depth*7.5)
-   el('readout').textContent=ready?'Профиль дна · 0–42 м':m.depth.toFixed(1)+' м / дно '+m.bottom.toFixed(1)+' м'
+   el('readout').textContent=m.jump?'Над водой · '+(-m.depth).toFixed(1)+' м':m.depth.toFixed(1)+' м / дно '+m.bottom.toFixed(1)+' м'
  }
  function key(e){
    if(['Space','Enter','KeyE'].includes(e.code)){e.preventDefault();press()}
+   if(e.code==='KeyC')toggleCamera()
+   if(e.code==='KeyM')motor()
+   if(e.code==='KeyR')toggleAnchor()
    if(e.code==='KeyB'&&!el('boxBtn').disabled)box()
    if(['Minus','Equal','BracketLeft','BracketRight'].includes(e.code)){
      const slider=el('clutch')
