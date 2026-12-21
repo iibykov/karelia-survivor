@@ -641,14 +641,14 @@ flush(scene,false)
 const {kitchen,divide,mushrooms,berryGame}=campGames({panel,resume,next,tone,story,ctx:()=>({state,easy:prefs.easy})})
 const photoContext=()=>({
  trip:state.online?net.world?.week.trip:state.trip||'free',
- day:state.online?state.day:state.wild?1+(state.wild.day-1)%7:state.day+1,
+ day:state.online?state.day:state.wild?1+(state.wild.day-1)%7:state.free||state.fishing?1:state.day+1,
  name:crew[state.player??prefs.player].name
 })
 const photos=album({canvas,panel,context:photoContext})
 function rememberFrame(){
  if(mode==='vignette'){
    const label={bear:'Эти люди пережили встречу с медведем',creek:'Стакан за бортом',circle:'До четырёх утра',car:'Ооо, у нас ещё «Пикник» остался',B:'Наш корпус Б',pine:'За черникой'}[cut]
-   if(label)photos.queue(cut,label)
+   if(label)photos.queue(cut,label,.12)
  }else if(mode==='minigame'){
    if(match?.fish){
      if(match.jump>0)photos.queue('jump','Щука вышла на свечку',0)
@@ -661,8 +661,8 @@ function rememberFrame(){
  }else if(mode==='play'){
    if(t<petUntil)photos.queue('taiga','Тайга на связи')
    else if(state.aboard)photos.queue('boat','По большой воде')
-   else if(hypot(state.x,state.z)<17)clockHour()>=20?photos.queue('night','У костра'):photos.queue('home','Снова приехали')
- }else if(mode==='ride')photos.queue('ride','Большой и малый Чих-Пых',.6)
+   else if(hypot(state.x,state.z)<17)clockHour()>=20?photos.queue('night','У костра'):photos.queue('home','Снова приехали',.11)
+ }else if(mode==='ride')photos.queue('ride','Большой и малый Чих-Пых',.19)
  photos.capture(dt)
 }
 const net=multiplayer({cutScene,album:(back,id)=>photos.show(back,id),crew,panel,title,face:id=>portrait(crew[id]),notify,ctx:()=>({state,mode,walking,match}),

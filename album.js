@@ -68,7 +68,7 @@ export function album({canvas,panel,context}){
      }
      rows.forEach((r,i)=>{
        const b=document.createElement('button'),img=new Image(),label=document.createElement('strong')
-       img.src=r.url;img.loading='lazy';img.alt=r.label
+       img.loading=i<8?'eager':'lazy';img.src=r.url;img.alt=r.label
        label.textContent='ДЕНЬ '+r.day+'  /  '+r.name
        b.append(img,label,r.label);b.onclick=()=>detail(i)
        document.querySelector('.roll').append(b)

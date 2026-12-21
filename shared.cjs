@@ -7,7 +7,7 @@ const fields=['grams','hits','fish','big','help','cook','wood','berry','bear','f
 function start(r,save){
  const s=save?.v===5?save:{}
  r.score=six(i=>Object.fromEntries(fields.map(f=>[f,number(s.score?.[i]?.[f],0,1e8)])))
- r.week={v:5,trip:/^[\w-]{12}$/.test(String(s.trip))&&typeof s.trip==='string'?s.trip:r.code,
+ r.week={v:5,trip:/^[\w-]{12}$/.test(String(s.trip))&&typeof s.trip==='string'?s.trip:r.album??r.code,
  day:number(s.day,1,7,1),time:number(s.time,480,1559,480),wood:number(s.wood,0,50,5),
  raw:number(s.raw,0,100),food:number(s.food,0,80,10),berries:number(s.berries,0,60),
  picnic:number(s.picnic,0,2,2),fed:six(i=>number(s.fed?.[i],0,100,78)),

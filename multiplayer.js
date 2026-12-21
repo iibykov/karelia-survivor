@@ -35,7 +35,24 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify,cu
      '<div id="seats">'+crew.map(({id,name})=>'<button data-hero="'+id+'" '+(taken.includes(id)?'disabled':'')+'><img src="'+face(id)+'">'+name+(taken.includes(id)?' · занят':'')+'</button>').join('')+'</div>'+
      '<label class="netField">Код или ссылка друга<input id="joinCode" autocomplete="off" spellcheck="false" placeholder="Вставь приглашение"></label>'+
      (onFile?'<label class="netField">Адрес сервера<input id="hostUrl" spellcheck="false"></label><small>Для игры по сети нужен запущенный сервер. Можно вставить ссылку друга целиком.</small>':'')+
-     '<p id="netError" role="status"></p>',[[initial?'Войти':'Создать комнату',()=>request(!!initial)],[initial?'Создать комнату':'Войти',()=>request(!initial)],...(checkpoint()?[['Продолжить неделю · день '+checkpoint().day,()=>request(false,checkpoint())]]:[]),['Назад',leave]],'network')
+     '<p id="netError" role="status"></p><input id="readWeek" type="file" accept=".json,application/json" hidden>',[[initial?'Войти':'Создать комнату',()=>request(!!initial)],[initial?'Создать комнату':'Войти',()=>request(!initial)],...(checkpoint()?[['Продолжить неделю · день '+checkpoint().day,()=>request(false,checkpoint())]]:[]),['Загрузить неделю',()=>$('readWeek').click()],['Назад',leave]],'network')
+   $('readWeek').onchange=async e=>{
+     const file=e.target.files[0]
+     if(!file)return
+     try{
+       if(file.size>6500)throw Error()
+       const data=JSON.parse(await file.text())
+       if(data.v!==5||!Number.isInteger(data.day)||data.day<1||data.day>7||data.done||typeof data.trip!=='string'||!valid.test(data.trip)||!Array.isArray(data.score)||data.score.length!==6)throw Error()
+       // Forward only numeric progress. Ignore unrelated content in imported files.
+       const save={trip:data.trip}
+       for(const k of ['v','day','time','wood','raw','food','berries','picnic','bear'])if(Number.isFinite(data[k]))save[k]=data[k]
+       const row=(obj,fields)=>Object.fromEntries(fields.filter(k=>Number.isFinite(obj?.[k])).map(k=>[k,obj[k]]))
+       save.score=data.score.map(s=>row(s,['grams','hits','fish','big','help','cook','wood','berry','bear','fifth','miles','meals','picnic']))
+       save.fed=Array.from({length:6},(_,i)=>Number.isFinite(data.fed?.[i])?data.fed[i]:78)
+       save.boats=[0,1].map(i=>row(data.boats?.[i],['x','y','fuel']))
+       request(false,save)
+     }catch{$('netError').textContent='Нужен файл незавершённой сетевой недели версии 5.0.'}
+   }
    $('netError').textContent=error
    $('joinCode').value=initial
    if($('hostUrl'))$('hostUrl').value=server

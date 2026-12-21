@@ -7,6 +7,8 @@ async function run(){
  // can share the GPU. Networking still runs through actual browser WebSockets.
  const src=fs.readFileSync('game.js','utf8').replace('requestAnimationFrame(run)\n net.entry()', 'net.entry()')
  const hooks=`
+ window.partnerCast=()=>net.world?.players.some(p=>p.id!==net.id&&p.length>0)
+ window.craft=()=>net.world?.week.boats[0]
  window.frame=(count=0)=>{
    for(let j=0;j<count;j++){dt=.045;t+=dt;net.sync(match);if(mode==='minigame')tickRound()}
    net.update();net.sync(match);net.sendPose();stepScene();renderer.render(scene,camera)
@@ -38,6 +40,21 @@ async function run(){
  await a.waitForFunction(()=>document.querySelectorAll('#netPlayers div').length===3)
  await shot(a,'room')
  for(const page of [a,d]){await click(page,'На рыбалку');await click(page,'К забросу')}
+ if(!process.env.REAL){
+   await a.waitForFunction(()=>window.craft()?.captain===5)
+   await a.evaluate(()=>frame(1))
+   await a.locator('#helm').click()
+   await d.waitForFunction(()=>window.craft()?.motor)
+   await a.keyboard.down('w');await a.evaluate(()=>frame(3))
+   await d.waitForFunction(()=>window.craft()?.y>.24)
+   await a.keyboard.up('w');await a.evaluate(()=>frame(1))
+   await a.locator('#windUp').click()
+   for(const p of [a,d])await p.waitForFunction(()=>window.craft()?.anchor&&!window.craft().motor)
+   const position=await d.evaluate(()=>window.craft().y)
+   assert.equal(position,await a.evaluate(()=>window.craft().y))
+   await a.evaluate(()=>frame(1));await d.evaluate(()=>frame(1))
+   console.log('Helm, movement, shared anchor OK')
+ }
  await click(c,'Рогатка')
  await c.waitForSelector('#reticle')
  await a.keyboard.down('Space');process.env.REAL?await a.waitForTimeout(1400):await a.evaluate(()=>frame(22));await a.keyboard.up('Space')
@@ -45,7 +62,7 @@ async function run(){
  if(!process.env.REAL){
  await a.evaluate(()=>frame(25))
  await c.evaluate(()=>frame(10))
- await d.waitForTimeout(450)
+ await d.waitForFunction(()=>window.partnerCast())
  const lines=await d.evaluate(()=>frame(2))
  console.log('line lengths',lines)
  assert.ok(lines[1]>0)
@@ -75,7 +92,13 @@ async function run(){
    await click(a,'Продолжить неделю · день 2')
    await a.waitForFunction(()=>document.querySelector('#supplies')?.textContent.includes('День 2'))
    assert.notEqual(await a.locator('#invite').inputValue(),link)
-   console.log('Cooperative rescue, new day and local resume OK')
+   const download=a.waitForEvent('download')
+   await click(a,'Сохранить в файл')
+   const saveFile=await download
+   await click(a,'Выйти из комнаты');await click(a,'Играть по сети')
+   await a.locator('#readWeek').setInputFiles(await saveFile.path())
+   await a.waitForFunction(()=>document.querySelector('#supplies')?.textContent.includes('День 2'))
+   console.log('Cooperative rescue, new day and local resume, export and import OK')
  }
  assert.deepEqual(errors,[])
  }finally{await b.close();server.close()}

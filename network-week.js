@@ -68,11 +68,19 @@ export function netWeek({name,panel,send,choose,lobby,cutScene,album,leave,notif
      if(job==='bear')b.textContent=w.bear===4?'Чих спасён':'В лес вместе · '+players.filter(p=>p.activity==='bear'&&p.online).length
    }
  }
- const markup='<p id="supplies"></p><div class="jobs">'+Object.entries({meals:'Поесть',wood:'Дрова',cook:'Уха',berry:'Ягоды',picnic:'Поделить «Пикник»',bear:'В лес вместе',sleep:'На нары',album:'Снимки'}).map(([k,v])=>'<button data-job="'+k+'">'+v+'</button>').join('')+'</div><small id="workLog"></small>'
+ const markup='<p id="supplies"></p><div class="jobs">'+Object.entries({meals:'Поесть',wood:'Дрова',cook:'Уха',berry:'Ягоды',picnic:'Поделить «Пикник»',bear:'В лес вместе',sleep:'На нары',album:'Снимки',download:'Сохранить в файл'}).map(([k,v])=>'<button data-job="'+k+'">'+v+'</button>').join('')+'</div><small id="workLog"></small>'
  return {update,markup,reset(){last='';stamp=0;ended=false},
  bind(get){
    for(const b of document.querySelectorAll('[data-job]'))b.onclick=()=>{
      const k=b.dataset.job
+     if(k==='download'){
+       const world=get()
+       if(!world?.week)return
+       const a=document.createElement('a')
+       const file=new Blob([JSON.stringify({...world.week,score:world.score,log:[],ready:[],votes:[]})],{type:'application/json'})
+       a.href=URL.createObjectURL(file);a.download='Karelia-day-'+world.week.day+'.json'
+       a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);return
+     }
      if(k==='album'){album(lobby,get()?.week.trip);return}
      if(k==='bear'){choose('bear');return}
      act(k)

@@ -55,7 +55,7 @@ export function boatTrip({scene,crew,boat,tow,title,animate,canvas,land}){
      tied=true;fuel=100;target=speed=gear=0;running=broken=false
      Object.assign(shipState,{x:-141,z:-38.9,yaw:-Math.PI/2})
    }else if(shipState){
-     Object.assign(shipState,{x:-159,z:-38.9,yaw:Math.PI/2})
+     Object.assign(shipState,{x:-151,z:-38.9,yaw:Math.PI/2})
      speed=target=0;gear=0
      if(!fuel||broken){shipState.x=-143;running=false}
    }
@@ -116,10 +116,14 @@ export function boatTrip({scene,crew,boat,tow,title,animate,canvas,land}){
      if(velocity>5&&clearance<3.2)broken=true
      state.yaw+=Math.PI;target=speed=gear=0;running=false;labels()
    }else if(!tied){state.x=x;state.z=z}
+   // Slow alongside the planks to leave time to secure the painter.
+   if(!tied&&gear===1&&Math.hypot(state.x+141,state.z+39)<5.7){
+     speed*=.22;target=gear=0;labels()
+   }
    if(running)fuel=max(0,fuel-dt*(.048+.34*speed*speed)/mass)
    if(!fuel&&running){running=false;target=gear=0;labels()}
    distance=Math.hypot(state.x+141,state.z+39)
-   warning=tied?'Привязались · Мотор проверен, бак полон':broken||!fuel?'Вызови буксир к причалу':clearance<9?'Мель · Сбрось газ':distance<22?'Малым ходом к настилу':'До причала '+Math.round(distance)+' м'
+   warning=tied?'Привязались · Мотор проверен, бак полон':broken||!fuel?'Вызови буксир к причалу':clearance<9?'Мель · Сбрось газ':distance<6?'Можно привязать лодку':distance<22?'До настила '+Math.ceil(distance)+' м · Малый ход':'До причала '+Math.round(distance)+' м'
    moor.textContent=tied?'Отвязать':distance<6?'Привязать':broken||!fuel?'Вызвать буксир':'К причалу'
    moor.disabled=!tied&&distance<6&&speed>=.16
    position.disabled=stand.disabled=speed>=.15

@@ -29,6 +29,7 @@ async function run(){
    for(const p of [a,b,...extra])p.send({type:'pose',activity:'fish',angle:.35,length:34})
    c.send({type:'pose',activity:'range'})
    const list=await c.wait(m=>m.players?.filter(p=>p.length===34).length===5)
+   assert.notEqual(list.week.trip,a.code)
    assert.equal(new Set(list.players.map(p=>p.slot)).size,6)
    const anglers=[a,b,...extra]
    const pair=anglers.filter(p=>list.players.find(o=>o.id===p.id).slot<3)

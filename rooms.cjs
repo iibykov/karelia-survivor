@@ -24,7 +24,7 @@ function createRooms(){
      if(!player){
        if(type!=='join'||!Number.isInteger(id)||id<0||id>=6)return
        const code=msg.code||token(9)
-       if(!msg.code&&rooms.size<80){const room={code,seats:new Map()};week.start(room,msg.save);rooms.set(code,room)}
+       if(!msg.code&&rooms.size<80){const room={code,album:token(9),seats:new Map()};week.start(room,msg.save);rooms.set(code,room)}
        const r=rooms.get(code)
        if(!r)return send(s,{type:'error',text:'Комната не найдена. Проверь код или создай новую.'})
        const old=r.seats.get(id)

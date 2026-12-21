@@ -7,8 +7,17 @@ const preferred=Object.entries(networkInterfaces()).flatMap(([name,addrs])=>
  .sort((a,b)=>a.weight-b.weight)
 const host=preferred[0]?.host||'127.0.0.1'
 const app=createGame()
-app.on('error',e=>{console.error(e.message);process.exitCode=1})
-app.listen(0,host,()=>{
+let fallback=false
+app.on('error',e=>{
+ if(e.code==='EADDRINUSE'&&!fallback){
+   fallback=true
+   console.log('Порт 8787 занят. Для переноса недели на новый адрес загрузи файл сохранения.')
+   app.listen(0,host)
+   return
+ }
+ console.error(e.message);process.exitCode=1
+})
+app.on('listening',()=>{
  const address='http://'+host+':'+app.address().port+'/'
  console.log('\nШалозеро  /  Своя компания\n')
  console.log(address)
@@ -19,3 +28,4 @@ app.listen(0,host,()=>{
    execFile(windows?'rundll32':process.platform==='darwin'?'open':'xdg-open',windows?['url.dll,FileProtocolHandler',address]:[address],e=>{if(e)console.log('Открой адрес в браузере.')})
  }
 })
+app.listen(8787,host)
