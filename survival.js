@@ -37,8 +37,12 @@ export function need(w,task){
  if(task==='pan'&&(!w.bag.fish||!w.fire)||task==='tea'&&(!w.bag.raw||!w.fire))return shortages[task]
  return ''
 }
+export function condition(w,id){
+ const stats=w.company??=names.map(()=>({energy:92,mood:66,recall:null}))
+ return stats[id]
+}
 export function duration(w,id,task){
- return Math.round(lengths[task]*(jobs[id]===task?.74:1)*(w.bonds[id]>=3?.8:1))
+ return Math.round(lengths[task]*(condition(w,id).energy<40?1.35:1)*(jobs[id]===task?.74:1)*(w.bonds[id]>=3?.8:1))
 }
 export function assign(w,id,job,automatic=false){
  if(w.player===id||w.mate===id||w.work[id]||need(w,job)||!lengths[job]||w.today['jobs'+id]>=2)return false
@@ -66,6 +70,9 @@ function done(w,id){
      b.raw-=n;b.water+=n;line='Вскипятил воду. Кружек в запасе — '+b.water+'.';break
    }
  }
+ const friend=condition(w,id)
+ friend.energy=clamp(friend.energy-22);friend.mood=clamp(friend.mood+(expert?9:-6))
+ friend.recall={day:w.day,line}
  w.jobsBy??=Array(6).fill(0)
  w.jobsBy[id]++
  w.totals.jobs++
@@ -83,7 +90,7 @@ function initiative(w){
    const first=jobs.indexOf(task)
    for(let j=0;j<6;j++){
      const id=(first+j)%6
-     if(!assign(w,id,task,true))continue
+     if(condition(w,id).energy<32||!assign(w,id,task,true))continue
      record(w,{wood:'Схожу за дровами.',water:'Заберу канистру к лодкам.',tea:'Я за чайником присмотрю.',pan:'Пойду жарить.',fish:'Пойду покидаю с берега.',berries:'Схожу за сладким.'}[task],id)
      return
    }
@@ -97,6 +104,11 @@ export function advance(w,minutes,{camp=false,active=false,boat=false,easy=false
    const wasWet=rainAt(w)
    w.time++
    const rain=rainAt(w),cold=w.time>=1230
+   if(w.time%30===0)for(let id=0;id<6;id++){
+     const c=condition(w,id)
+     c.energy=clamp(c.energy-(cold?5:1)-(w.mate===id?1:0))
+     c.mood=clamp(c.mood+(w.today.shared?1:0)-(rain?(id===3?6:1):0))
+   }
    if(rain!==wasWet)record(w,rain?'Пошёл дождь. Дрова будут гореть быстрее.':'Дождь кончился.')
    w.fire=Math.max(0,w.fire-(rain?1.55:1))
    const rate=(easy?.68:1)*(w.mood>=80?.86:w.mood<25?1.12:1)
@@ -163,6 +175,11 @@ export function night(w,late=false){
  const result={woods:w.bearDay===w.day?w.woods:null,late,day:w.day,ate:!!w.today.shared,cheer:Math.round(w.mood),hours:Math.floor(sleep/60),raid:!!w.today.raid}
  w.journal.unshift(result);w.journal.length=Math.min(7,w.journal.length)
  for(const id of Object.keys(w.work))done(w,+id)
+ for(let i=0;i<6;i++){
+   const c=condition(w,i)
+   c.energy=clamp(c.energy+(late&&[0,4,5].includes(i)?26:62))
+   c.mood=clamp(c.mood+(result.ate?14:-7)-(result.raid?7:0))
+ }
  w.day++;w.time=480;w.fraction=0;w.fire=0;w.exposed=0
  w.totals.nights++
  w.mate=null;w.gatherUntil=0;w.today={};w.mark='table'

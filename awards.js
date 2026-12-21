@@ -23,13 +23,16 @@ export function closeWeek(w,log){
    if(best)for(const [id,n] of w.jobsBy.entries())if(n===best)add(names[id],'На отдыхе с понедельника','Выполнено дел по лагерю — '+best+'.')
  }
  const caught=log?.records.slice(w.weekCatches||0)||[]
+ const five=caught.filter(f=>f.bait===1||f.rig?.includes('№5'))
+ if(five.length)add(who,'Мепс пятого уровня','На пятёрку поймано рыб — '+five.length+'.')
+ if(days.some(d=>['cup','saved'].includes(d.woods)))add('Компания','Эти люди пережили встречу с медведем','Выбрались к тропе вместе.')
  if(caught.length){
    const top=caught.reduce((a,b)=>a.grams>b.grams?a:b)
    add(who,'Человек с мепсом',top.name+' · '+top.grams+' г. Рыб за неделю — '+caught.length+'.')
  }
  if(w.totals.bestShots)add(who,'Приём стеклотары','Лучшая серия по банкам за неделю — '+w.totals.bestShots+' выстр.')
  if(w.totals.sup)add('Все шестеро','Водоизмещение превышено','Удержались на одном сапе. Раз — '+w.totals.sup+'.')
- if(targets(w)[2].done)add(who,'Отдел снабжения','Поделили «Пикник» на всех. Батончиков — '+targets(w)[2].done+'.')
+ if(targets(w)[2].done)add(who,'Вологодское чудо','Поделили «Пикник» на всех. Батончиков — '+targets(w)[2].done+'.')
  if(!raids&&days.some(d=>d.ate))add('Компания','Стол под охраной','Ни одной трапезы за ваш счёт у ворон.')
  if(!results.length)add(who,'Мастер тишины','Семь ночей без громких историй. Даже воронам нечего рассказать.')
  w.recap={week:(w.day-1)/7,chosen,results,winner,finale:winner?

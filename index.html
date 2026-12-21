@@ -456,6 +456,14 @@ body:has(#spin:not([hidden])) #roomBar{top:auto;bottom:15px}
 .roll img{display:block;width:100%;aspect-ratio:1.55;object-fit:cover}
 .roll strong{display:block;font:bold 11px system-ui;letter-spacing:1px;color:#8f4c27;margin:12px 0 5px}
 .print{width:100%;max-height:52vh;object-fit:contain}
+#helmsman canvas{position:absolute;inset:3% 2% auto auto;width:150px;height:auto;opacity:.86;border-radius:12px;border:1px solid #fff4}
+@media(max-width:620px){#helmsman canvas{width:88px}#helmsman header{max-width:67%;padding:8px}#helmsman b{font-size:19px}#helmsman nav{gap:4px;bottom:2%}#helmsman button.rudder{bottom:38%}}
+#frying{display:flex;gap:3%;padding:38px 6%;background:radial-gradient(ellipse,#443e2f,#151a18 65%,#55534a 66%,#151a18 69%,transparent 70%);margin:18px auto 8px;max-width:540px}
+#frying button{width:31%;padding:1%;background:transparent;box-shadow:none;color:#f6eac9;font-size:12px}
+#frying i{display:block;width:76%;margin:auto;height:clamp(62px,13vh,138px);border:2px solid #b9742f;border-radius:49% 39% 51% 32%;transform:rotate(11deg);background:repeating-linear-gradient(15deg,#fbd89d80 0 2px,transparent 3px 10px),radial-gradient(ellipse,#ffe6ba,#c38849 82%);filter:brightness(calc(1.34 - var(--brown)*.62)) saturate(calc(.65 + var(--brown)))}
+#frying button:disabled i{opacity:.13}
+#frying b{display:block;position:relative;background:linear-gradient(to right,#62736b 46%,#ffb742 46% var(--target),#943b24 var(--target));height:8px;margin:12px auto;width:90%}
+#frying b:after{content:'';position:absolute;left:var(--level);top:-4px;height:16px;width:3px;background:white}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>

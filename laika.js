@@ -159,19 +159,21 @@ export function laika(scene){
    }
    look=mix(look,near?clamp(angle,-1.02,1.02):.34*sin(t*1.41),min(1,dt*5))
    const shake=pet?max(0,sin(2.17*t))**12:0
-   const listen=near?max(0,cos(t*1.17))**6:0
+   const listen=near?max(0,cos(t*1.17))**6:max(0,sin(.91*t))**12*(1-pace)
    trunk.rotation.z=.035*pace*sin(stride)+.036*shake*sin(41*t)
    const sniff=near?0:max(0,sin(t*.94))**4*(1-pace)
    neck.rotation.set(sniff*.82-(near?.136:0),look*.33,0)
    head.rotation.set(.041*sin(3*t)+sniff*.26-(near?.224:0),look*.67,(pet?.19:.042)*sin(t*2.7)+.21*listen+.19*shake*sin(41*t))
    tail.rotation.set(.058*sin(t*6),.3*sin(t*6),(.27+(pet?.72:.15))*sin(t*(pet?12:5)))
-   face.jaw.rotation.x=.175+.066*sin(t*9)+pace*.127
+   const yawn=max(0,cos(.47*t))**46*(1-pace)*(near?0:1)
+   face.jaw.rotation.x=.175+.066*sin(t*9)+pace*.127+.53*yawn
+   head.rotation.x-=.33*yawn
    face.pink.scale.z=.049+.007*sin(t*9)+pace*.015
    face.ears.forEach((ear,i)=>{
      ear.rotation.z=(i?1:-1)*(-.072-.297*max(0,sin(3*t+i))**16-.34*shake)
      ear.rotation.x=.22*listen-.12*pace+.07*sin(2*t+i)
    })
-   face.eyes.forEach(e=>e.scale.y=min(1,.08+abs(t%3.8-.28)*14))
+   face.eyes.forEach(e=>e.scale.y=min(1,.08+abs(t%3.8-.28)*14)*(1-.85*yawn))
  }
  return {root,animate,head}
 }

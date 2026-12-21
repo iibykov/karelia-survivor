@@ -44,7 +44,7 @@ function action(r,p,m){
    if(b.captain!==id||team[0]!==p)return
    if(m.act==='engine'&&b.fuel>0&&!team.some(u=>u.pose.busy)){
      b.motor=!b.motor;b.anchor=false
-   }else if(m.act==='anchor'){
+   }else if(m.act==='anchor'&&(b.motor||!team.some(u=>u.pose.busy))){
      b.anchor=!b.anchor;b.motor=false
    }
    return

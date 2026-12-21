@@ -207,3 +207,20 @@ function dragTest(brake){
 const released=dragTest(.32),tight=dragTest(.94)
 assert(released.spool<tight.spool&&released.dist>tight.dist&&released.tension<tight.tension)
 console.log('Reel: trajectory, load, payout, pace, four lures and drag OK')
+{
+ const L=fishingBook(5);L.search=[];L.position={x:-10,y:-9}
+ const m=new Spin(L,5,random,false)
+ m.helm();m.anchor(true);m.press()
+ assert.equal(m.phase,'ready');assert(!L.located)
+ m.helm();m.boat.x=m.boat.y=0;m.anchor(true)
+ assert.equal(L.located,2)
+ m.press();assert.equal(m.phase,'charge')
+ m.phase='fight';m.lost('Перетянул.')
+ assert.equal(L.wear[1],35)
+ L.spot=1;L.position={x:6,y:0}
+ const shore=new Spin(L,5,random,false)
+ shore.press();shore.power=1;shore.release()
+ for(let i=0;i<60&&shore.phase==='flight';i++)shore.tick(.03)
+ assert.equal(shore.snag,'ветка над водой')
+ console.log('Anchor survey, gear wear and overhanging branches OK')
+}

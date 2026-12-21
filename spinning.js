@@ -27,7 +27,7 @@ export function rigName(L){
  return lures[L.slot].name+(L.slot<2?' · '+colours[L.paint??L.slot][0]:'')
 }
 export function prepare(L){
- L.arc??=1;L.rate??=1
+ L.wear??=[0,0];L.arc??=1;L.rate??=1
  L.paint??=L.slot===1?1:0;L.gauge??=1;L.leader??=0;L.mates??=[]
  L.position??={x:0,y:0};L.anchored??=true
  for(const row of L.board){row.cost??=0;row.lost??=0}
@@ -63,7 +63,11 @@ export class Spin {
    setup(this)
    this.school=spawnFish(this.site,r,catchSize)
  }
- get strength(){return this.rod.line*lines[this.log.gauge][1]}
+ get strength(){return this.rod.line*lines[this.log.gauge][1]*(1-.003*this.log.wear[this.log.rig])}
+ get branches(){
+   const p=this.point(6,this.aim)
+   return this.site===1&&this.log.arc>0&&Math.abs(p.x)>4.4&&p.y>2&&p.y<15
+ }
  get bed(){return habitat(this.site,this.boat.x,this.boat.y)}
  get floor(){return depthAt(this.site,this.boat.x,this.boat.y)}
  get underwaterActive(){return this.underwater&&['retrieve','snag','bite','fight'].includes(this.phase)&&!this.jump}
@@ -79,6 +83,11 @@ export class Spin {
  anchor(down){
    if(this.live)return this.command?.('anchor')
    if(this.phase!=='ready')return
+   if(this.log.search&&down){
+     const probes=this.log.search
+     probes.push({x:this.boat.x,y:this.boat.y,rock:this.bed==='rock'})
+     if(this.bed==='rock'){this.log.located=probes.length;this.say('Гряда! Теперь можно бросать.',4)}
+   }
    this.log.anchored=down;this.motor=false;this.driveX=this.driveY=0
  }
  helm(){
@@ -167,6 +176,11 @@ export class Spin {
  }
  lost(msg){
    this.log.losses++
+   const wear=this.log.wear,i=this.log.rig
+   if(!this.easy&&!msg.includes('срезала')){
+     wear[i]=min(100,wear[i]+(this.phase==='fight'?35:17))
+     if(wear[i]===100)msg='Вершинка сломалась! Открой снасти.'
+   }
    const row=this.log.board[this.id];row.cost+=prices[this.log.slot];row.lost++
    this.jump=0;this.targetFish=null
    if(--this.log.stock[this.log.slot]<=0){
@@ -176,7 +190,10 @@ export class Spin {
  press(){
    if(this.motor){this.anchor(true);return}
    switch(this.phase){
-    case 'ready':this.phase='charge';this.timer=0;this.message='';break
+    case 'ready':
+     if(this.log.search&&!this.log.located){this.say('Ищи камни. Заведи мотор и попробуй якорь в другой точке.');break}
+     if(this.log.wear[this.log.rig]>=100){this.say('Вершинка сломана. Почини в коробке со снастями.');break}
+     this.phase='charge';this.timer=0;this.message='';break
     case 'flight':
      // Feather the line to stop short of a neighbour.
      if(!this.braked){
@@ -253,6 +270,10 @@ export class Spin {
      const k=min(1,this.timer/this.duration)
      this.dist=this.braked?min(this.distance,this.dist+dt*6):k*this.distance
      this.air=1.6*(1-k)+this.distance*this.arc.height*k*(1-k)
+     if(this.branches&&this.dist>=6&&this.air>2.65){
+       this.dist=6;this.phase='snag';this.snag='ветка над водой';this.timer=0;this.speed=0;this.depth=-2.65
+       this.say('Ветка! Здесь лучше бросать настильно.');return
+     }
      if(k===1){
        this.dist=this.distance;this.phase='retrieve';this.timer=0;this.bottomTime=0;this.speed=0
        // A hard splash scatters shallow fish. A feathered cast lands quietly.
@@ -314,6 +335,7 @@ export class Spin {
      this.depth=this.jump>0?-.74*this.jump:min(this.bottom-.1,this.dist*.086,.78)
      this.idle=hold||this.pumping>.15?0:this.idle+dt
      this.slack=this.tension<.19||this.idle>2.1?this.slack+dt:0
+     if(this.tension>1.02&&!this.easy)L.wear[L.rig]=min(100,L.wear[L.rig]+dt*8)
      this.stress=this.tension>1?this.stress+dt:max(0,this.stress-dt*1.6)
      if(this.stress>(this.easy?1.26:.45))this.lost('Перетянул. Обрыв! Ослабь фрикцион.')
      else if(this.slack>(this.easy?3.2:1.55))this.ready('Сход! Слишком долго держал слабину.')

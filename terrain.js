@@ -23,8 +23,8 @@ export function shoreHeight(x,z,d,original) {
 }
 
 function pathWidth(x,z) {
-  const wear=.32+.32*noise(x*.31,z*.31)+.17*sin(z*.56-x*.52)
-  return wear+fade(-119,-132,x)*1.85+fade(-23,-11,x)*.7
+  const wear=.24+.27*noise(x*.31,z*.31)+.19*sin(z*.56-x*.52)
+  return wear+fade(-119,-132,x)*.69+fade(-23,-11,x)*.7
 }
 
 // Bake the moss, leaf litter and wheel ruts once. A single texture lookup
@@ -237,6 +237,27 @@ export function growBanks({scene,mat,saplings,tri,bar,blob,flush,height,land,pat
       if(hypot(x,z)<13||land(x,z)<1)continue
       const w=.025+.11*rand()**3
       blob(x,height(x,z)+.012,z,w,w*.52,w*.78,pick([0x95836b,0x635540,0x867c66,0x565e45]))
+    }
+    if(section>1&&section<13){
+      const [x,z]=along(len*.47,section%2?1.45:-1.55),y=height(x,z)
+      if(section%3===0){
+        blob(x,y+.12,z,.52,.39,.45,0x54422c)
+        for(let i=0;i<79;i++){
+          const a=i*2.4,r=.51*Math.sqrt(i/79),X=x+r*sin(a),Z=z+r*cos(a),Y=y+.49-.68*r
+          bar([X,Y,Z],[X+.077*sin(4*a),Y+.015,Z+.11*cos(4*a)],.011,i%3?0x59422e:0x826347,3)
+        }
+      }else if(section%3===1){
+        for(let j=0;j<4;j++)blob(x+.51*cos(j*5),y+.013,z+.4*sin(j*5),.64,.038,.72,0x383c2c)
+      }
+      for(let j=0;j<5;j++){
+        const a=j*1.23
+        let p=[x,y+.16,z]
+        for(let k=1;k<=7;k++){
+          const X=x+sin(a+.09*sin(k*2))*.275*k,Z=z+cos(a+.09*sin(k*2))*.275*k
+          const q=[X,height(X,Z)+.088/k,Z]
+          bar(p,q,.083-.01*k,0x594638,6);p=q
+        }
+      }
     }
     if(len>6){
       const side=rand()<.5?-1:1, [x,z]=along(len*.24,3.8*side), [X,Z]=along(len*.73,2.4*side)

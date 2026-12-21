@@ -148,6 +148,8 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify,cu
    m.vessel=Math.floor((self?.slot??0)/3)
    const b=m.fleet?.[m.vessel]
    if(b){
+     if(m.wasAnchored===false&&b.anchor&&!m.canDrive)notify('Якорь на дне. Можно бросать.',2)
+     m.wasAnchored=b.anchor
      m.canDrive=b.captain===me
      m.command=act=>{if(m.canDrive)send({type:'act',act})}
      m.fuel=Math.ceil(b.fuel)

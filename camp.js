@@ -72,6 +72,10 @@ export const duties=['приготовить рыбу','добыть рыбу','
 export function schedule(id,hour,day,w){
  const order=w?.work[id]
  if(order)return order.job
+ if(w?.company?.[id]?.energy<30&&hour<23)return w.fire?'seat'+id:shifts[id][4]
+ if(w&&id===3&&w.fire&&w.time>=1190)return 'fire'
+ if(w&&id===2&&w.today.shared&&hour<22)return 'table'
+ if(w&&hour>=23&&hour<28&&[1,4].includes(id)&&w.fire)return 'seat'+id
  if(w?.today.guard&&id===1)return 'table'
  if(w?.parked&&hour>22&&id===2)return 'fire'
  if(w&&(w.time<w.gatherUntil||hour>=20&&hour<23&&w.fire))return 'seat'+id

@@ -39,11 +39,15 @@ export function surroundings(ctx) {
   }
   const wind=layer(670),water=layer(1270),engine=layer(63,true,-.16),drizzle=layer(5200)
   const small=layer(79,true,.53),wash=layer(1420,false,-.35),roof=layer(930,false,.42)
-  let step=0,spark=0,breath=0,buzz=0,skillet=0,chain=0
+  let thunder=-1,step=0,spark=0,breath=0,buzz=0,skillet=0,chain=0
   return function mix(active,t,walking,aboard,shore,camp,rain,bear,road=false,motors=0,underRoof=false,cooking=false,tension=0){
     master.gain.setTargetAtTime(active?1:0,ctx.currentTime,.064)
     if(!active)return
     wind(.038+.017*Math.sin(.82*t))
+    if(rain>.68&&t%37>14.1&&t%37<14.5&&thunder!==Math.floor(t/37)){
+      thunder=Math.floor(t/37)
+      burst(94,1.12,3.8,-.52);burst(177,.49,2.1,.42)
+    }
     drizzle(.055*rain)
     water(shore*(.046+.027*Math.sin(t*1.72)+.05*walking))
     const large=motors!==true

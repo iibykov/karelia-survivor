@@ -96,6 +96,15 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
    for(let j=0;j<3;j++)bar([x,-.08,z],[x+.28*sin(i+j*2),h*(1-j*.16),z+.23*cos(i+j)],.024,j?0x869547:0x677a33,3)
    if(i%6===0)cy(x,h,z,.045,.24,0x765034,5)
  }
+ for(const s of [-1,1])for(let i=0;i<4;i++){
+   const x=s*(6.4+.68*sin(i*7)),z=4+i*3.1
+   bar([x,-.4,z],[x+.65*s,5.6,z],.17,0x514735,8)
+   for(let j=0;j<4;j++){
+     const tip=x-s*(1.9+.43*cos(j*2.7)),h=2.69+j*.62
+     bar([x+.41*s,h+.48,z],[tip,h,z+.39*j],.052,0x625441,5)
+     for(let n=0;n<6;n++)blob(tip+s*n*.32,h+.15*sin(n*6+i),z+.53*sin(n*4)+.39*j,.71,.37,.53,n%2?0x50723b:0x335632)
+   }
+ }
  flush(reeds)
  const target=new T.Mesh(new T.RingGeometry(.87,1,56),new T.MeshBasicMaterial({color:0xffcf56,side:T.DoubleSide,depthWrite:false}))
  target.rotation.x=-PI/2;gear.add(target)

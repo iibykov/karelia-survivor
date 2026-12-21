@@ -2,7 +2,8 @@ import {targets,closeWeek,weekReport} from './awards.js'
 import {week} from './week.js'
 import {moments,coldLines,wetLines} from './moments.js'
 import {jobs,duties,jobName} from './camp.js'
-import {clock,names,expedition,items,storm,rainAt,record,change,bond,assign,duration,need,advance,recipes,cook,night,settle} from './survival.js'
+import {fry} from './camp-pan.js'
+import {condition,clock,names,expedition,items,storm,rainAt,record,change,bond,assign,duration,need,advance,recipes,cook,night,settle} from './survival.js'
 import {waters,fishingBook} from './spinning.js'
 
 const outings=[
@@ -141,6 +142,7 @@ export function wildUI(api){
    const opts=[['Компания',team],['Затея недели',()=>view('Что успеем за неделю?',
      '<small>Общий зачёт идёт до седьмой ночи. При смене цели сделанное останется в зачёте.</small>',
      targets(a).map(({name,done,max,task},i)=>[name+' · '+done+'/'+max+' · '+task,()=>{a.goal=i;save();diary()}]),diary)]]
+   opts.push(['Снимки недели',()=>api.album(diary)])
    if(a.recap)opts.push(['Номинации',()=>view('Кто отличился',weekReport(a.recap),[],diary)])
    if(a.journal.length)opts.push(['Прошедшие дни',()=>{
      const log=a.journal.map(d=>'<p><b>День '+d.day+'</b> · Сон '+d.hours+' ч · Настрой '+d.cheer+'<br>'+(d.ate?'Ели все вместе.':'Каждый ел сам.')+(d.raid?' Был налёт ворон.':'')+(d.late?' Договорили до четырёх.':'')+
@@ -164,7 +166,7 @@ export function wildUI(api){
  }
  function team(){
    const a=w(),ids=names.map((_,i)=>i).filter(i=>i!==a.player)
-   view('Живая компания','<div class="memories crewList">'+ids.map(i=>'<button class="secondary" data-id="'+i+'"><img src="'+api.portrait(i)+'"><span><b>'+names[i]+(a.mate===i?' · вместе':'')+'</b><small>'+status(i)+'</small></span><i>›</i></button>').join('')+'</div>'+
+   view('Живая компания','<div class="memories crewList">'+ids.map(i=>'<button class="secondary" data-id="'+i+'"><img src="'+api.portrait(i)+'"><span><b>'+names[i]+(a.mate===i?' · вместе':'')+'</b><small>'+status(i)+' · Силы '+Math.round(condition(a,i).energy)+' · Настрой '+Math.round(condition(a,i).mood)+'</small></span><i>›</i></button>').join('')+'</div>'+
    '<small>Попроси помочь или позови с собой. После трёх совместных дел друг справляется с просьбами быстрее. Не больше двух дел в день на человека.</small>',[['Дневник',diary]],resume)
    document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>talk(+b.dataset.id))
  }
@@ -192,7 +194,10 @@ export function wildUI(api){
      a.journal[0]?.late&&'В четыре утра я даже научился спать с открытыми глазами.',
      a.totals.raids&&'Сейчас накрою стол. В обоих смыслах.'
    ][id]
-   const remark=prefs.tease&&(a.heat<34?coldLines[id]:rainAt(a)?wetLines[id]:memory)
+   const friend=condition(a,id)
+   const tired=['Сковородку могу поднять. Себя уже нет.','Даже налим сегодня бодрее меня.','Можно я просто помою одну ложку?','Сил осталось на одну скидку.','Я внимательно слушаю. Глаза просто отдыхают.','До машины за «Пикником» ещё дойду.'][id]
+   const echo=friend.recall?.day===a.day-1?'Вчера у меня вот как вышло. '+friend.recall.line:''
+   const remark=prefs.tease&&(friend.energy<36?tired:friend.mood<40?wetLines[id]:echo)||prefs.tease&&(a.heat<34?coldLines[id]:rainAt(a)?wetLines[id]:memory)
    const greet=job?('Закончу к '+clock(job.end)+'.'):remark|| (mine?'Я с тобой. '+outings[id][1]+' — вот что я предлагаю.':
      (prefs.tease?a.last[id]:null))|| (prefs.tease?outings[id][2]:'Чем помочь?')
    const opts=[]
@@ -205,6 +210,7 @@ export function wildUI(api){
      if(!mine&&!s().aboard&&!(a.today['jobs'+id]>=2))opts.push(['Попросить о помощи',()=>ask(id)])
    }
    if(!a.today['talk'+id])opts.push(['Поболтать · 15 мин',()=>{
+     friend.mood=Math.min(100,friend.mood+12);friend.energy=Math.min(100,friend.energy+7)
      a.today['talk'+id]=true;bond(a,id);spend(15,{mood:7})
      stories(id,()=>talk(id))
    }])
@@ -235,6 +241,17 @@ export function wildUI(api){
    if(b.raw&&a.fire>=32)opts.push(['Вскипятить воду',()=>{
      const n=Math.min(6,b.raw);b.raw-=n;b.water+=n
      back(20,{heat:23},'Кипяток готов. Кружек +'+n+'.')
+   }])
+   if(b.fish&&a.fire)opts.push(['Самому пожарить окуня',()=>{
+     const wet=rainAt(a)
+     fry({panel,easy:ctx().prefs.easy,wet,cancel:fire,finish:n=>{
+       if(!cook(a,0,context())){
+         view('Не хватило жара','<p>Продукты остались в рюкзаке. Подложи полено.</p>',[],fire);return
+       }
+       a.bag.food+=n;change(a,{mood:n*4});a.today.crust=n
+       record(a,'С корочкой получилось '+n+' из 3.');sync();save()
+       view('Сковорода снята','<p>Кусочков с корочкой '+n+' из 3 · дополнительных порций '+n+'.</p>',[['К столу',()=>route('table')]],fire)
+     }})
    }])
    if(a.fire)opts.push(['Посидеть · 30 мин',()=>back(30,{power:17,heat:38,mood:7},ctx().prefs.tease?'Дым под тентом. Все пересели. Дым тоже.':'Согрелись у костра.',a.time>=1200?4:null)])
    if(!a.today.circle&&a.time<1560)opts.push([a.time<1200?'Собраться к 20:00':'Байки под тентом',circle])

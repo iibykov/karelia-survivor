@@ -8,7 +8,8 @@ void main(){
 }`
 const skyColor = `
 uniform vec3 zenith,horizon,solar;
-uniform float time,rain,night;
+uniform float time,rain,night,flash;
+const vec3 moonDir=vec3(-.784465,.196116,.588348);
 float hash(vec2 p){return fract(sin(dot(mod(p,1000.),vec2(23.32,74.14)))*8754.23);}
 float noise2(vec2 p){
   vec2 i=floor(p),f=fract(p);
@@ -30,7 +31,9 @@ vec3 skyAt(vec3 u){
     (.51*pow(d,28.)+.72*pow(d,350.)+2.*smoothstep(.99962,.99979,d));
   vec2 stars=u.xz/(a+.21)*250.;
   float star=smoothstep(.994,1.,hash(floor(stars)))*(1.-smoothstep(.04,.23,length(fract(stars)-.5)));
-  return c+night*(1.-cover)*smoothstep(.08,.38,a)*star;
+  float lunar=max(0.,dot(u,moonDir));
+  float moon=smoothstep(.99944,.99962,lunar)+.34*pow(lunar,145.)+.06*pow(lunar,15.);
+  return c+night*(1.-cover)*(smoothstep(.08,.38,a)*star+vec3(.69,.78,1.)*moon)+flash*vec3(.54,.65,1.);
 }`
 
 // A mirrored camera supplies real shoreline silhouettes. Reproject from the
@@ -39,7 +42,7 @@ export function atmosphere(scene, touch, sun, hemi){
   const mirror=new T.PerspectiveCamera()
   const rt=new T.WebGLRenderTarget(touch?320:640,touch?200:384)
   const uniforms={
-    time:{value:0},zenith:{value:new T.Color()},horizon:{value:new T.Color()},
+    time:{value:0},flash:{value:0},zenith:{value:new T.Color()},horizon:{value:new T.Color()},
     solar:{value:new T.Vector3()},rain:{value:0},night:{value:0},
     thrust:{value:[0,0]},boats:{value:[new T.Vector4(),new T.Vector4()]},
     image:{value:rt.texture},project:{value:new T.Matrix4()},reflecting:{value:0}
@@ -83,6 +86,8 @@ export function atmosphere(scene, touch, sun, hemi){
         float margin=max(abs(uv.x-.5),abs(uv.y-.5));
         if(m.w>0.)reflected=mix(reflected,texture2D(image,uv).rgb,1.-smoothstep(.46,.5,margin));
       }
+      float moonTrail=pow(max(0.,dot(ray,moonDir)),425.);
+      reflected+=vec3(.63,.75,1.)*moonTrail*night*3.*(1.-rain);
       float bay=1.-smoothstep(42.,116.,length(p-vec2(-143.,-41.)));
       vec3 deep=mix(vec3(.009,.036,.046),vec3(.037,.042,.022),bay)*(1.-night*.83);
       float fresnel=pow(1.-clamp(dot(n,eye),0.,1.),3.);
@@ -174,7 +179,10 @@ export function atmosphere(scene, touch, sun, hemi){
     paint(sun.color,0xfff1d3,0xffa260,0x92adf3,0xd1dde3)
     paint(hemi.color,0xfffaff,0xffddd1,0x95ace9,0xc9d9ed)
     sun.intensity=(2.44-gold*.99-night*1.05)*(1-rain*.88)
-    hemi.intensity=1.57-gold*.28-night*.58
+    const pulse=t%37
+    uniforms.flash.value=rain>.68?.64*clamp(1-Math.abs(pulse-12.5)*3,0,1):0
+    hemi.intensity=1.57-gold*.28-night*.58+uniforms.flash.value*2.7
+    scene.fog.density=.00097+rain*.00183+clamp((9.5-hour)/2,0,1)*.00124
     sun.position.copy(dir).setY(Math.max(.26,dir.y)).normalize().multiplyScalar(68).add(aim.set(x,0,z))
     sun.target.position.copy(aim)
     shower.visible=rain>.02

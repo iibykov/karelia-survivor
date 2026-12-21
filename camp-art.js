@@ -59,8 +59,12 @@ export function equipment({box,cy,bar,blob,flush,group,tri,edge,height,scene,clo
      const p=group(root)
      p.position.set(side?2.667:0,1.981,side?.19:1.946);p.rotation.y=side?PI/2:0
      flush(root)
-     box(0,0,0,1.65,.85,.12,oak)
-     box(0,0,-.085,1.407,.655,.052,0xbce0d4)
+     for(const k of [-1,1]){
+       box(k*.758,0,0,.109,.878,.22,oak)
+       box(0,k*.384,0,1.63,.105,.22,oak)
+     }
+     const pane=new T.Mesh(new T.PlaneGeometry(1.47,.72),new T.MeshPhongMaterial({color:0xbce0d4,transparent:true,opacity:.23,side:T.DoubleSide,depthWrite:false}))
+     p.add(pane)
      box(0,0,-.127,.059,.7,.048,oak)
      box(0,-.43,-.071,1.93,.085,.36,oak)
      for(let i=0;i<4;i++){
@@ -68,6 +72,16 @@ export function equipment({box,cy,bar,blob,flush,group,tri,edge,height,scene,clo
        cy(-.61+i*.12,-.196,-.164,.055,.022,cream,12)
      }
      flush(p)
+   }
+   for(const s of [-1,1]){
+     const x=s*1.53,h=b?1.57:1.75,c=s>0?0x454d32:0x39536a
+     bar([x,2.31,1.92],[x,2.25,1.7],.021,iron)
+     blob(x,2.08,1.71,.19,.246,.156,c)
+     for(let j=-5;j<=5;j++){
+       const u=j/5
+       bar([x+.154*u,2.076-.16*u*u,1.68],[x+.243*u,h-.39+.046*cos(j*3),1.62+.033*sin(j*2)],.052,j===0?iron:c,8)
+     }
+     for(const q of [-1,1])bar([x+.16*q,1.98,1.69],[x+.317*q,h-.28,1.57],.082,c,10)
    }
    bar([0,2.75,.45],[0,2.43,.45],.014,iron)
    cy(0,2.452,.45,.065,.09,iron)
@@ -125,4 +139,37 @@ export function equipment({box,cy,bar,blob,flush,group,tri,edge,height,scene,clo
    }
  }
  return {room,bank}
+}
+
+// Tie-downs tension the four corners, while the seam and sides sag between them.
+export function canopy(scene,y,bar,clock){
+ const mat=new T.MeshStandardMaterial({color:0x202c38,roughness:.72,side:T.DoubleSide})
+ mat.onBeforeCompile=s=>{
+   s.uniforms.breeze=clock
+   s.vertexShader='uniform float breeze;\n'+s.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\ntransformed.y+=.023*sin(breeze*1.52+position.x*2.+position.z)*sin(uv.y*3.14159);')
+ }
+ for(const s of [-1,1]){
+   const cloth=new T.PlaneGeometry(1,1,44,52),p=cloth.attributes.position
+   function point(u,v){
+     const sag=4*v*(1-v)
+     return [s*(3.09*u-.075*sag*u+.025*sin(34*v)*u*u),
+       y+3.34-.82*u-.84*u*(1-u)-(.14+.24*u)*sag+.022*sin(26*v+u*5)*u-.32*Math.max(0,(u-.975)*40),
+       5.22+4.56*v+.046*sin(8*u+v)]
+   }
+   for(let j=0;j<p.count;j++)p.setXYZ(j,...point(cloth.attributes.uv.getX(j),cloth.attributes.uv.getY(j)))
+   cloth.computeVertexNormals()
+   const sheet=new T.Mesh(cloth,mat)
+   sheet.castShadow=sheet.receiveShadow=true;scene.add(sheet)
+   for(let j=0;j<52;j++){
+     const a=point(1,j/52),b=point(1,(j+1)/52)
+     const edge=(q,k)=>[q[0]+s*.017,q[1]+.044+.061*(1+cos(k*PI/4))+.034*sin(k*PI/2),q[2]]
+     bar(edge(a,j),edge(b,j+1),.012,0xcacbc2)
+     bar(point(0,j/52),point(0,(j+1)/52),.013,0x596572)
+   }
+   for(let v of [0,1]){
+     for(let j=0;j<40;j++)bar(point(j/40,v),point((j+1)/40,v),.018,0x555f63)
+     bar(point(.974,v),[s*3.84,y+.104,4.4+6.18*v],.009,0xc7c0a3)
+   }
+ }
 }

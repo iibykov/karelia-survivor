@@ -1,7 +1,7 @@
 import {boatTrip} from './ride.js'
 import {skiff,floatHull} from './boats.js'
 import {multiplayer} from './multiplayer.js'
-import {equipment as campGear} from './camp-art.js'
+import {canopy,equipment as campGear} from './camp-art.js'
 import {intensity} from './survival.js'
 import {outerwear} from './outfit.js'
 import {seatedTake} from './motion.js'
@@ -163,11 +163,21 @@ function cabin(x,z,label,b){
  const timber=b?0x92725a:0x95816e
  for(let i=0;i<15;i++){
   const h=.29+i*.177,co=new C(timber).multiplyScalar(.73+rand()*.36)
-  box(0,h,2.1,5.9,.171,.23,co)
-  if(b)box(0,h,1.976,5.53,.168,.03,red)
+  const hole=i>=8&&i<=11
+  for(const s of hole?[-1,1]:[0]){
+    box(s*1.83,h,2.1,hole?2.24:5.9,.171,.23,co)
+    if(b)box(s*1.74,h,1.976,hole?2.07:5.53,.168,.03,red)
+  }
   for(const k of [-1,1]){
-    box(k*2.83,h,0,.24,.17,4.59,co)
-    if(b)box(k*2.7,h,0,.03,.165,4.11,red)
+    if(hole&&k===1){
+      for(const s of [-1,1]){
+        box(2.83,h,s*1.55+.095,.24,.17,1.5-s*.19,co)
+        if(b)box(2.7,h,s*1.43+.095,.03,.165,1.25-s*.19,red)
+      }
+    }else{
+      box(k*2.83,h,0,.24,.17,4.59,co)
+      if(b)box(k*2.7,h,0,.03,.165,4.11,red)
+    }
     if(i%2===0)box(k*2.83,h,-2.323,.23,.166,.08,co)
     if(i>11)continue
     box(k*1.72,h,-2.1,2.2,.17,.22,co)
@@ -184,11 +194,13 @@ function cabin(x,z,label,b){
   box(k*1.62,3.54,0,3.75,.15,5.2,0x354548,0,0,-k*.46)
   for(let i=0;i<=15;i++)box(k*1.63,3.63,-2.54+i*.34,3.72,.05,.04,0x536064,0,0,-k*.46)
   box(k*1.62,3.54,-2.62,3.83,.19,.14,light,0,0,-k*.46)
+  if(k===(b?-1:1)){
   box(k*1.72,1.43,-2.245,1.28,1.09,.08,cream)
   box(k*1.72,1.43,-2.31,1.12,.93,.07,0x345661)
   box(k*1.72,1.43,-2.36,.055,.93,.04,cream)
   box(k*1.72,1.43,-2.36,1.12,.055,.04,cream)
   box(k*1.72,.87,-2.36,1.42,.09,.26,light)
+  }
   for(let level=0;level<(b?1:2);level++){
    box(k*1.98,.65+level*.97,.32,1.3,.23,2.75,wood)
    box(k*1.98,.81+level*.97,.32,1.18,.18,2.55,k===1?0x4d736a:0x5e688b)
@@ -212,9 +224,22 @@ function cabin(x,z,label,b){
  obstacle(x,z+2.1,5.8,.2)
  box(0,.1,-2.5,1.75,.21,.69,wood)
  box(-1.85,4.13,.91,.32,1.85,.36,iron);box(-1.85,5.03,.91,.48,.12,.46,iron)
- const board=plank(2.5,.57,label);board.position.set(0,2.98,-2.65);board.rotation.y=pi;root.add(board)
- const roster=plank(3.28,.65,b?'ИВАНЫЧ  •  ЧИХ':'АНДРЕЙ  •  КАРЕЛ  •  СТС  •  РЖАВЫЙ')
- roster.position.set(0,2.43,-2.262);roster.rotation.y=pi;roster.scale.set(.74,.52,1);root.add(roster)
+ const board=plank(.54,.18,label)
+ board.position.set(.97,1.88,-2.253);board.rotation.y=pi;root.add(board)
+ // Split plank door, jambs and latch.
+ for(let j=0;j<7;j++)box(-.526+.175*j,1.34,-2.108,.17,2.13,.098,j%2?0x665342:0x735f49)
+ for(const h of [.59,2.08])box(0,h,-2.17,1.16,.112,.053,dark)
+ box(.43,1.28,-2.23,.2,.043,.115,iron)
+ if(b){
+   for(let j=0;j<12;j++)box(0,.718,-1.02+j*.222,3.98,.12,.213,wood)
+   for(let j=0;j<6;j++)box(0,.795,-1.1+j*.41,2.79,.035,.416,j%2?0x705349:0x7d5a50)
+   for(let j=0;j<3;j++)box(.46,.848+j*.052,.37,.39,.051,.28,[0x61442d,0xbc8945,0x304c36][j],0,.13*j)
+   cy(-.29,.94,.46,.092,.225,0xb7c2bf,22)
+   cy(-.29,1.053,.46,.085,.008,0x583929,22)
+   for(let j=0;j<11;j++)bar([-.382,.931+.061*sin(j*.32),.46+.085*cos(j*.32)],[-.382,.931+.061*sin((j+1)*.32),.46+.085*cos((j+1)*.32)],.012,cream)
+   cy(.97,.887,-.22,.065,.46,iron,14,1,pi/2,.83)
+   cy(1.15,.887,-.057,.093,.122,0xb58a46,14,1,pi/2,.83)
+ }
  flush(root)
  furnish.room(root,b)
 }
@@ -247,7 +272,15 @@ for(let j=0;j<6;j++)box(5.58,Y+.74+j*.072,-8,.02,.027,.75,0x988c75)
 box(1.47,Y+1.48,-8,1.27,.52,1.48,0x4b5143)
 for(const j of [1.01,1.94])box(j,Y+1.76,-8,.124,.044,1.54,cream)
 flush(pickup)
-vehicle(10,-6,0xe4ddca)
+vehicle(10,-6,0xe4e5e2)
+box(8.42,Y+1.57,-6,1.81,.69,1.79,0x374850)
+box(8.48,Y+1.94,-6,1.88,.14,1.94,0xdddeda)
+for(const j of [7.6,8.48])box(j,Y+1.56,-6,.104,.68,1.85,0xbec5c2)
+for(let s of [-1,1])bar([7.98,Y+2.06,-6+s*.73],[11,Y+2.06,-6+s*.73],.044,iron)
+for(let j=0;j<8;j++)box(-3.45+j*.13,Y+1.06,-14.22,.124,1.93,.074,j%2?0x78583a:0x6a4830)
+for(const h of [.35,1.83])box(-3,Y+h,-14.15,.99,.094,.065,dark)
+bar([-3.39,Y+.41,-14.15],[-2.63,Y+1.82,-14.15],.063,wood)
+box(-2.61,Y+1,-14.09,.147,.059,.095,iron)
 for(let j=0;j<30;j++){
  const x=-3.12+(j%6)*.34,y=Y+.165+Math.floor(j/6)*.284
  cy(x,y,-2.81,.171,.78,wood,8,1,pi/2)
@@ -261,15 +294,10 @@ for(let f of [-1,1])for(let k of [-1,1]){
  cy(f*2.85,Y+1.3,7.5+k*1.92,.079,2.7,0xbfb8a1)
  for(let j=0;j<10;j++)cy(f*2.85,Y+j*.245+.06,7.5+k*1.92,.083,.045+.022*sin(j*4),dark)
  bar([0,Y+3.33,7.5+k*2],[f*3.06,Y+2.41,7.5+k*2.26],.019,cream)
- bar([0,Y+3.33,7.5+k*2],[f*2.9,Y+2.53,7.5+k*2],.058,wood)
+ bar([0,Y+3.12,7.5+k*2],[f*2.9,Y+2.26,7.5+k*2],.058,wood)
 }
+canopy(scene,Y,bar,waterMat.uniforms.time)
 for(let s of [-1,1]){
- box(s*1.53,Y+2.94,7.5,3.24,.079,4.48,0x222e36,0,0,-s*.261)
- box(s*3.08,Y+2.4,7.5,.065,.34,4.48,0x222e36)
- for(let j=0;j<5;j++){
-   const h=j%2?2.26:2.55
-   bar([s*3.13,Y+h,5.27+j*.89],[s*3.13,Y+4.81-h,6.16+j*.89],.015,cream)
- }
  box(0,Y+.45,7.5+s*1.13,4.3,.14,.39,wood)
  for(let k of [-1,1]){
   box(k*1.6,Y+.45,7.5+s*.38,.12,.89,.12,wood)
@@ -314,7 +342,7 @@ for(let i=0;i<4;i++)box(5.5+i*1.18,Y+1.34,-3,.76,1.32,.04,[0x59818c,0xe6a558,0x9
 obstacle(0,0,1.62,1.62)
 const wc=[-3,-15]
 box(-3,Y+1.07,-15,1.55,2.35,1.4,wood);box(-3,Y+2.26,-15,1.86,.13,1.85,iron,.12)
-box(-3,Y+1,-14.28,1.01,2,.07,dark);cy(-3,Y+1.56,-14.23,.14,.08,0x151713,10,1,pi/2)
+box(-3,Y+1,-14.28,1.01,2,.07,dark);cy(-3,Y+1.56,-14.134,.14,.08,0x151713,10,1,pi/2)
 obstacle(-3,-15,1.55,1.4)
 for(let j=0;j<15;j++){
  let x=-3+rand()*2,z=-13.6+rand()*1.5
@@ -537,6 +565,10 @@ for(let s of [-1,1]){
  blob(s*.37,2.63,0,.17,.18,.12,0x482f23);blob(s*.182,2.32,.525,.05,.05,.05,0x201c1a)
  blob(s*.61,1.42,.15,.21,.58,.21,0x483020);blob(s*.34,.43,0,.295,.55,.31,0x513323)
 }flush(bear);bear.visible=false
+const overturned=skiff(scene,true)
+overturned.userData.engine.visible=false;overturned.userData.spray(0,0,0)
+overturned.position.set(-128,height(-128,-44.3)+.61,-44.3)
+overturned.rotation.set(-.04,-1.81,pi-.09,'YXZ')
 const launch=[-141,-40],boat=skiff(scene,true),tow=skiff(scene,false)
 boat.position.set(...[launch[0],0,launch[1]]);boat.rotation.y=-pi/2
 const board=group()
@@ -1478,7 +1510,7 @@ function showDetail(){
  else focusCamp(model)
  camera.fov=56;camera.updateProjectionMatrix()
 }
-const trip=boatTrip({scene,crew,boat,tow,title,animate:animateMan,canvas})
+const trip=boatTrip({land,scene,crew,boat,tow,title,animate:animateMan,canvas})
 function goBoating(){
  state={...progress,day:1,stage:2,x:-668,z:-701,yaw:-.89,free:true,hour:15.5,aboard:true}
  cast(prefs.player);walking=0;setMode('ride');trip.open()
@@ -2255,7 +2287,7 @@ function move(){
 }
 // Warm lit windows, soft wood smoke, airborne sparks.
 const glass=new T.MeshBasicMaterial({color:0xffbd63,transparent:true})
-for(const cabin of cabins)for(const k of [-1,1]){
+for(const cabin of cabins)for(const k of [cabin===cabins[0]?-1:1]){
  const pane=new T.Mesh(new T.BoxGeometry(1.11,.92,.012),glass)
  pane.position.set(1.72*k,1.43,-2.353)
  cabin.add(pane)
@@ -2300,7 +2332,7 @@ function stepScene(){
  const near=Math.max(0,1-land(x,z)/23)
  const soundSpeed=mode==='ride'?trip.speed:match?.motor ? .32+.21*hypot(match.driveX,match.driveY) : walking
  mixSound?.(prefs.sound&&!document.hidden&&['play','minigame','drive','ride'].includes(mode),t,journey?1:soundSpeed,aboard,near,cl(1-hypot(x,z)/11,0,1),rain,at(3,3)&&D(target())<50,!!journey,mode==='ride'?!trip.large:aboard&&day!==5?2:0,
-   !aboard&&(hypot(x,z)<5||cabins.some(c=>hypot(c.position.x-x,c.position.z-z)<3)),
+   !aboard&&(hypot(x,z-7.5)<3.25||cabins.some(c=>hypot(c.position.x-x,c.position.z-z)<3)),
    !!state.wild&&Object.values(state.wild.work).some(w=>w.job==='pan')&&hypot(x,z)<10,match?.pull||0)
  renderer.shadowMap.enabled=!prefs.eco
  sun.castShadow=!aboard&&!prefs.eco
@@ -2511,7 +2543,7 @@ function stepScene(){
  dog.visible=!shots
  const pet=t<petUntil&&!aboard,patrol=routine(6,campTime,clockHour(),day)
  const master=crew[1].m.position
- const follows=state.wild&&!aboard&&(state.wild.mate===1||state.player===1)
+ const follows=!aboard&&(state.wild&&(state.wild.mate===1||state.player===1)||state.online&&(state.player===1||net.players.some(p=>p.online&&p.id===1&&p.activity==='camp')))
  let dx=pet?x-1.15*fz:follows?master.x-1.3*fz-1.8*fx:patrol.x,dz=pet?z+1.15*fx:follows?master.z+1.3*fx-1.8*fz:patrol.z
  if(state.wild?.today.guard&&!pet){dx=-1.24;dz=5.28}
  if(pet&&walking<.08&&t-petStart<3.2){
@@ -2556,7 +2588,7 @@ function stepScene(){
  flames.forEach((f,i)=>{f.visible=burn>0;f.scale.y=burn*(.7+.46*sin(8*t+i*3)+.24*sin(13*t+i))})
  smokes.forEach((f,i)=>{
    const a=(t*.19+i/smokes.length)%1
-   f.position.set(.26*sin(i+t)+a*.53,Y+.66+3.45*a,a*a*(dusk*6+2.5))
+   f.position.set(.26*sin(i+t)+a*a*(.55+1.6*sin(.18*t)+rain*2),Y+.66+3.45*a,a*a*(dusk*6+2.5+rain*2.1))
    f.scale.setScalar(.7+2.9*a)
    f.material.rotation=i+t*.29
    f.material.opacity=.19*(1-a)*burn
@@ -2653,7 +2685,17 @@ function stepScene(){
    for(const c of [boat,tow]){c.position.set(x,0,z);c.rotation.y=state.yaw}
  }
  floatHull(boat,t,dt,mode==='ride'&&trip.large?trip.speed:throttle,waterMat,0)
- floatHull(tow,t,dt,mode==='ride'&&!trip.large?trip.speed:!match?.fish&&day!==5?throttle:0,waterMat,1,towing)
+ floatHull(tow,t,dt,mode==='ride'&&!trip.large?trip.speed:match?.fish&&match.fleet?min(1,hypot(match.fleet[1-match.vessel].vx,match.fleet[1-match.vessel].vy)*.32):!match?.fish&&day!==5?throttle:0,waterMat,1,towing)
+ if(match?.fish?.fleet){
+   const b=match.fleet[1-match.vessel]
+   const dx=boat.position.x-tow.position.x,dz=boat.position.z-tow.position.z
+   const rear=-dx*sin(tow.rotation.y)-dz*cos(tow.rotation.y)
+   const across=abs(dx*cos(tow.rotation.y)-dz*sin(tow.rotation.y))
+   const shift=across-1-rear*.263
+   const wave=rear>0&&rear<30?Math.exp(-shift*shift*.59)*min(1,hypot(b.vx,b.vy)*.39)*(1-rear/30):0
+   boat.rotation.z+=.108*wave*sin(t*5)
+   boat.position.y+=.104*wave*cos(t*5)
+ }
  if(mode==='ride')trip.pose(camera,state,t)
  else if(aboard&&!match?.fish&&!at(2,2)&&!match?.skip){
    // Anchor each passenger to the bank, including heel on turns.

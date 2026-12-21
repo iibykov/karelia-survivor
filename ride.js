@@ -1,10 +1,24 @@
-import {Vector3} from 'three'
+import {Vector3,Mesh,BoxGeometry,MeshStandardMaterial,Group} from 'three'
 const {sin,cos,min,max}=Math
-export function boatTrip({scene,crew,boat,tow,title,animate,canvas}){
+export function boatTrip({scene,crew,boat,tow,title,animate,canvas,land}){
  let speed=0,target=1,angle=2.28,elev=.355,cam=0,large=true,drag=null,storm=false
+ let fuel=100,running=true,tied=false,people=3,gear=2,standing=false,seat=0,broken=false,distance=0,warning='',daylight=0
+ const dock=new Group()
+ scene.add(dock);dock.position.set(-142,0,-41);dock.visible=false
+ const line=new Mesh(new BoxGeometry(.028,.028,1.48),new MeshStandardMaterial({color:0xe9c999}))
+ line.position.set(.9,.586,1.32);line.rotation.y=-.67;dock.add(line)
+ const planks=new MeshStandardMaterial({color:0x887150})
+ for(let i=0;i<32;i++){
+   const m=new Mesh(new BoxGeometry(.31,.1,1.58),planks)
+   m.position.set(i*.327,.42,0);dock.add(m)
+ }
+ for(let i=0;i<5;i++)for(let side of [-1,1]){
+   const m=new Mesh(new BoxGeometry(.14,1.49,.14),planks)
+   m.position.set(i*2.52,.23,side*.73);dock.add(m)
+ }
  const box=document.createElement('div')
  box.id='helmsman';box.hidden=true
- box.innerHTML='<header><small>Шалозеро　 /　 Пробный выход</small><b></b><span></span></header><nav></nav>'
+ box.innerHTML='<header><small>Шалозеро　 /　 По озеру</small><b></b><span></span></header><nav></nav><canvas width="170" height="164"></canvas>'
  document.body.append(box)
  const btn=(name,action)=>{
    const b=document.createElement('button');b.textContent=name;b.onclick=()=>action(b)
@@ -22,13 +36,55 @@ export function boatTrip({scene,crew,boat,tow,title,animate,canvas}){
    b.onlostpointercapture=()=>turn=0
    box.append(b)
  }
- const power=btn('Сбросить газ',()=>{target=target?0:1;labels()})
+ const power=btn('Сбросить газ',()=>{if(running&&!tied){gear=gear===2?0:gear+1;target=[0,.36,1][gear]}labels()})
  const swap=btn('Малый Чих-Пых',()=>{large=!large;labels()})
  const view=btn('Вид · Мотор',()=>{cam=(cam+1)%4;angle=[2.28,3.8,0,Math.PI][cam];labels()})
  const skies=btn('Ливень',()=>{storm=!storm;labels()})
+ const motor=btn('Заглушить',()=>{
+   if(!tied&&fuel>0&&!broken){running=!running;gear=running?1:0;target=running?.36:0}
+   labels()
+ })
+ const cargo=btn('Экипаж',()=>{people=people%3+1;labels()})
+ const position=btn('Сменить место',()=>{if(speed<.15){seat=(seat+1)%3;standing=false;labels()}})
+ const stand=btn('Встать',()=>{if(speed<.15){standing=!standing;labels()}})
+ const light=btn('Закат',()=>{daylight=(daylight+1)%3;labels()})
+ let shipState
+ const moor=btn('К причалу',()=>{
+   if(tied){tied=false;running=true;gear=1;target=.36}
+   else if(distance<6&&speed<.16){
+     tied=true;fuel=100;target=speed=gear=0;running=broken=false
+     Object.assign(shipState,{x:-141,z:-38.9,yaw:-Math.PI/2})
+   }else if(shipState){
+     Object.assign(shipState,{x:-159,z:-38.9,yaw:Math.PI/2})
+     speed=target=0;gear=0
+     if(!fuel||broken){shipState.x=-143;running=false}
+   }
+   labels()
+ })
  btn('В меню',title)
+ const map=box.querySelector('canvas').getContext('2d')
+ const base=document.createElement('canvas');base.width=170;base.height=164
+ const g=base.getContext('2d')
+ for(let x=0;x<170;x+=2)for(let y=0;y<164;y+=2){
+    g.fillStyle=land(x*9-1440,y*9-1360)>0?'#687a48':'#1c5059'
+    g.fillRect(x,y,2,2)
+ }
+ g.fillStyle='#ffce7b';g.fillRect(141,144,6,6)
+ g.fillStyle='#fff4ce';g.font='12px system-ui';g.fillText('Причал',94,143)
+ function chart(state){
+   map.drawImage(base,0,0)
+   map.save();map.translate((state.x+1440)/9,(state.z+1360)/9);map.rotate(-state.yaw)
+   map.fillStyle='#fff';map.beginPath();map.moveTo(0,8);map.lineTo(-5,-5);map.lineTo(5,-5);map.fill();map.restore()
+ }
  function labels(){
-   power.textContent=target?'Сбросить газ':'Полный газ'
+   power.textContent=['Малый ход','Полный газ','Сбросить газ'][gear]
+   power.disabled=!running||tied
+   motor.textContent=broken?'Срезало шпонку':running?'Заглушить':'Завести'
+   motor.disabled=tied||broken||fuel<=0
+   stand.textContent=standing?'Сесть':'Встать'
+   light.textContent=['Закат','Ночь','День'][daylight]
+   cargo.textContent='В лодке · '+people+'/3'
+   position.textContent=['Корма','Середина','Нос'][seat]+' ↻'
    swap.textContent=(large?'Малый':'Большой')+' Чих-Пых'
    view.textContent='Вид · '+['Мотор','С носа','Кильватер','Сбоку'][cam]
    skies.textContent=storm?'Ясно':'Ливень'
@@ -46,15 +102,32 @@ export function boatTrip({scene,crew,boat,tow,title,animate,canvas}){
  canvas.addEventListener('lostpointercapture',()=>drag=null)
  function step(state,keys,dt){
    const steer=turn||Number(!!(keys.KeyA||keys.ArrowLeft))-Number(!!(keys.KeyD||keys.ArrowRight))
-   speed+=(target-speed)*(1-Math.exp(-dt*(target?1.35:.54)))
-   state.yaw+=steer*speed*dt*.69
-   const velocity=speed*(large?11.8:7.6)
+   shipState=state
+   const mass=1-.072*(people-1)
+   speed+=(target-speed)*(1-Math.exp(-dt*(target?1.35:.54)*mass))
+   if(speed>.14&&(standing||seat)){standing=false;seat=0;labels()}
+   state.yaw+=steer*speed*dt*.74*mass
+   const velocity=speed*(large?11.8:7.6)*mass
    const x=state.x+velocity*sin(state.yaw)*dt,z=state.z+velocity*cos(state.yaw)*dt
-   if(Math.hypot(x+668,z+701)>224){
-     state.yaw=Math.atan2(-668-x,-701-z)
-   }else{state.x=x;state.z=z}
-   state.rain=storm
-   box.querySelector('span').textContent=Math.round(velocity*3.6)+' км/ч　·　Тяни для обзора'+(touch?'':'　·　← → руль')
+   const clearance=-land(x,z)
+   const pier=x> -145&&Math.abs(z+41)<1.9
+   const rock=Math.hypot(x+132,z+28)<3.6
+   if(!tied&&(clearance<2.8||pier||rock||z< -1310||z>50||x< -1410)){
+     if(velocity>5&&clearance<3.2)broken=true
+     state.yaw+=Math.PI;target=speed=gear=0;running=false;labels()
+   }else if(!tied){state.x=x;state.z=z}
+   if(running)fuel=max(0,fuel-dt*(.048+.34*speed*speed)/mass)
+   if(!fuel&&running){running=false;target=gear=0;labels()}
+   distance=Math.hypot(state.x+141,state.z+39)
+   warning=tied?'Привязались · Мотор проверен, бак полон':broken||!fuel?'Вызови буксир к причалу':clearance<9?'Мель · Сбрось газ':distance<22?'Малым ходом к настилу':'До причала '+Math.round(distance)+' м'
+   moor.textContent=tied?'Отвязать':distance<6?'Привязать':broken||!fuel?'Вызвать буксир':'К причалу'
+   moor.disabled=!tied&&distance<6&&speed>=.16
+   position.disabled=stand.disabled=speed>=.15
+
+   line.visible=tied;chart(state)
+   state.hour=[15.5,20.7,24][daylight];state.rain=storm
+   box.querySelector('span').textContent=Math.round(velocity*3.6)+' км/ч · '+Math.ceil(fuel)+'% · '+warning
+
  }
  function pose(camera,state,t){
    const ship=large?boat:tow
@@ -62,10 +135,17 @@ export function boatTrip({scene,crew,boat,tow,title,animate,canvas}){
    ship.position.x=state.x;ship.position.z=state.z;ship.rotation.y=state.yaw
    for(const c of crew)c.m.visible=false
    const driver=crew[state.player].m
-   driver.visible=true
-   driver.position.copy(ship.localToWorld(new Vector3(-.23,.093,-1.37)))
-   driver.quaternion.copy(ship.quaternion)
-   animate(driver,t,0,false,true)
+   ship.position.y-=.019*(people-1)
+   ship.rotation.x+=.021*(seat-1)+.022*(people-1)
+   ship.rotation.z+=(standing?.067:.017)*sin(t*2.3)+.036*(people===2?1:0)
+   for(let i=0;i<people;i++){
+     const slot=(seat+i)%3,person=crew[(state.player+i)%6].m
+     person.visible=true
+     person.position.copy(ship.localToWorld(new Vector3(slot===0?-.23:.14,i||!standing?.093:.165,[-1.4,0,1.32][slot])))
+     person.quaternion.copy(ship.quaternion)
+     if(i)person.rotateY(slot===2?2.45:-.64)
+     animate(person,t+i,0,false,!!i||!standing)
+   }
    const {head,spine,hands,elbows}=driver.userData
    head.rotation.y=.23*sin(t*.71)
    if(spine)spine.rotation.y=-.23
@@ -87,6 +167,6 @@ export function boatTrip({scene,crew,boat,tow,title,animate,canvas}){
      camera.lookAt(local(sin(angle)*5,.94+(elev-.35)*4,cos(angle)*5-1.93))
    }else orbit(6.15,.66,-.48)
  }
- return {open(){box.hidden=false;speed=.5;target=1;angle=2.28;cam=0;large=true;elev=.355;storm=false;labels()},
-   close(){box.hidden=true;drag=null;turn=0},step,pose,get speed(){return speed},get large(){return large}}
+ return {open(){dock.visible=true;box.hidden=false;running=true;gear=2;seat=daylight=0;people=3;tied=broken=standing=false;fuel=100;speed=.5;target=1;angle=2.28;cam=0;large=true;elev=.355;storm=false;labels()},
+   close(){dock.visible=false;box.hidden=true;drag=null;turn=0},step,pose,get speed(){return speed},get large(){return large}}
 }

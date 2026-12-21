@@ -80,6 +80,11 @@ export function fishingUI(api){
    if(round.live){if(!round.log.anchored)api.anchor(round.bed==='rock');round.anchor();return}
    round.anchor(!round.log.anchored)
    if(round.log.anchored)api.anchor(round.bed==='rock')
+   if(round.log.search&&round.log.anchored){
+     const probes=round.log.search
+     round.say('Проба '+probes.length+(round.bed==='rock'?' · БРЯК! Нашли. Закидывай!':' · Плюх… Снова мимо. Мотор и чуть вперёд.'),5)
+     draw();return
+   }
    round.say(round.log.anchored?(round.bed==='rock'?'Бряк! Встали на камни.':'Глухой удар. '+beds[round.bed]+'.'):'Якорь поднят. Лодку сносит ветром.')
    draw()
  }
@@ -94,7 +99,15 @@ export function fishingUI(api){
  const maps=[]
  function sonar(m){
    const site=m.site,g=el('lakeMap').getContext('2d')
-   if(!maps[site]){
+   if(m.log.search){
+     g.fillStyle='#153e45';g.fillRect(0,0,240,216)
+     g.strokeStyle='#356067'
+     for(let i=0;i<241;i+=30){g.beginPath();g.moveTo(i,0);g.lineTo(i,216);g.moveTo(0,i);g.lineTo(240,i);g.stroke()}
+     for(const p of m.log.search){
+       g.fillStyle=p.rock?'#ffc861':'#c3d6c6'
+       g.beginPath();g.arc(120+6*p.x,120-6*p.y,4,0,Math.PI*2);g.fill()
+     }
+   }else if(!maps[site]){
      const base=maps[site]=document.createElement('canvas')
      base.width=240;base.height=216
      const c=base.getContext('2d')
@@ -115,10 +128,10 @@ export function fishingUI(api){
        c.fillText(depthAt(site,i/6-20,20-j/6).toFixed(1),i-10,j)
      }
    }
-   g.drawImage(maps[site],0,0)
+   if(!m.log.search)g.drawImage(maps[site],0,0)
    g.fillStyle='#ffcc64';g.lineWidth=3;g.strokeStyle='#113c37'
    g.beginPath();g.arc(120+m.boat.x*6,120-m.boat.y*6,8,0,Math.PI*2);g.fill();g.stroke()
-   el('sounding').textContent=beds[m.bed]+' · '+m.floor.toFixed(1)+' м'
+   el('sounding').textContent=m.log.search?'Пробы · '+m.log.search.length:beds[m.bed]+' · '+m.floor.toFixed(1)+' м'
  }
  const buttons=[['turnL',-1],['turnR',1],['raise',2],['windUp',0]]
  for(const [id,k] of buttons){
@@ -207,12 +220,19 @@ export function fishingUI(api){
    if(!L.stock[L.slot])actions[0]=['Попросить у '+(donor?'Андрея':'Чиха'),()=>{
       L.stock[L.slot]++;comment=crew[donor].name+' · Только верни. Последняя!';until=4;launch()
    }]
-   if(s.fishing&&!s.cup&&!s.online)actions.push(['Сменить место',()=>choosePlace(L)])
+   if(s.fishing&&!s.cup&&!s.online)actions.push(['Сменить место',()=>choosePlace(L)],['Искать гряду на слух',()=>{
+      L.search=[];L.located=0;L.spot=0;L.position={x:Math.round(api.random()*24)-12,y:-10};L.anchored=false
+      round=null;api.move(waters[0]);launch();round.helm()
+      round.say('Двигайся вперёд. Остановись якорем и послушай.',5)
+   }])
+   if(L.wear[L.rig]>0)actions.push(['Заменить вершинку · 350 ₽',()=>{
+     L.wear[L.rig]=0;L.board[s.player].cost+=350;box()
+   }])
    if(!s.fishing&&L.board[s.player].n)actions.push([s.wild?'Завершить ловлю':'Пора домой',()=>{round=null;api.home()}])
    actions.push(['Улов',()=>results(null)],['Назад',quit])
    panel(s.cup?'Кубок Mepps · Осталось забросов '+(3-L.casts):water.name+' · '+water.bed,'Коробка со снастями',
      '<div class="baitGrid">'+lures.map((l,i)=>'<button data-bait="'+i+'" class="'+(i===L.slot?'active':'')+'">'+drawing(i,i===L.slot?L.paint:i)+'<b>'+l.name+'</b><span>'+l.type+' · '+l.g+' г</span><em>'+(L.stock[i]?'× '+L.stock[i]:'Одолжить')+'</em></button>').join('')+'</div>'+
-     '<div class="rigs">'+rigs.map((o,i)=>'<button data-rod="'+i+'" class="'+(i===L.rig?'active':'')+'">'+o.name+'<span>'+o.length.toFixed(2)+' м · '+o.test+' · '+(o.line*lines[L.gauge][1]).toFixed(1)+' кг</span></button>').join('')+'</div>'+
+     '<div class="rigs">'+rigs.map((o,i)=>'<button data-rod="'+i+'" class="'+(i===L.rig?'active':'')+'">'+o.name+(L.wear[i]?' · износ '+Math.ceil(L.wear[i])+'%':'')+'<span>'+o.length.toFixed(2)+' м · '+o.test+' · '+(o.line*lines[L.gauge][1]).toFixed(1)+' кг</span></button>').join('')+'</div>'+
      (s.fishing&&!s.cup&&!s.online?'<div class="weatherRow">'+['Утро','Полдень','Вечер','Дождь'].map((name,i)=>'<button data-sky="'+i+'" class="'+((L.sky??2)===i?'active':'')+'">'+name+'</button>').join('')+'</div>':'')+
      '<div class="weatherRow stance"><button id="rig">Оснастка<span>'+(L.slot<2?colours[L.paint][0]+' · ':'')+lines[L.gauge][0]+(L.leader?' · сталь':'')+'</span></button><button id="mates">Экипаж<span>'+L.mates.map(i=>crew[i].name).join(' · ')+'</span></button></div>'+
      '<div class="weatherRow stance"><button id="stance">'+(L.bow?'Сижу на носу · Встать':'Стою в лодке · Сесть на нос')+'</button></div>'+
@@ -232,7 +252,7 @@ export function fishingUI(api){
  function choosePlace(L){
    panel('Свободная рыбалка','Куда плывём?', '<p>Опусти якорь на новой точке. Звон выдаёт камни, глухой удар — мягкое дно.</p>',
     [...waters.map((w,i)=>[w.name,()=>{
-      L.spot=i;L.position={x:0,y:0};L.anchored=true;round=null
+      delete L.search;delete L.located;L.spot=i;L.position={x:0,y:0};L.anchored=true;round=null
       api.move(w)
       api.anchor(habitat(i,0,0)==='rock')
       box()
@@ -247,7 +267,7 @@ export function fishingUI(api){
    if(round.phase==='empty'||round.phase==='landed'){round.ready('');round.streak=0}
    clear();api.set(round);ui.hidden=false
    round.savedLosses=L.losses
-   el('spot').textContent=round.water.name
+   el('spot').textContent=L.search?'Поиск гряды':round.water.name
    el('clutch').value=L.brake*100
    chart.dataset.frame=el('boxBtn').dataset.icon=''
    if(!s.online&&ctx().tease&&until<=0&&L.slot<2&&L.casts===0){
@@ -353,7 +373,7 @@ export function fishingUI(api){
      if(chart.dataset.frame!==key){plan(m);chart.dataset.frame=key}
    }
    const k=m.knot,sideHint=k?.away===1?'вправо ▶':'влево ◀'
-   const info=m.motor?['Ищем место · '+m.floor.toFixed(1)+' м',(pcKeys?'WASD или стрелки. ':'')+'Чем темнее вода, тем глубже. Мотор пугает рыбу.','Якорь']:{
+   const info=m.motor&&m.log.search?['Пробы якорем · '+m.log.search.length,'WASD или стрелки. Ищи звонкий удар о камень.','Якорь']:m.motor?['Ищем место · '+m.floor.toFixed(1)+' м',(pcKeys?'WASD или стрелки. ':'')+'Чем темнее вода, тем глубже. Мотор пугает рыбу.','Якорь']:{
      ready:['Заброс · '+Math.round(m.aim*57.3)+'° · '+Math.round(m.targetRange)+' м','Стрелки или касание воды. Зажми до метки и отпусти.','Заброс'],
      charge:['Замах · '+Math.round(m.range)+' м',m.forecast().hazard?'Чужая леска! Смени угол или брось короче.':'Отпусти у метки '+Math.round(m.targetRange)+' м.','Отпусти'],
      flight:['В полёте',m.braked?'Притормозили. Дай приманке заглубиться.':'Ещё одно нажатие укоротит заброс.',m.braked?'Полёт':'Тормоз'],
@@ -365,6 +385,10 @@ export function fishingUI(api){
      fight:[(m.jump?'Свечка! ':'До лодки ')+m.dist.toFixed(1)+' м · '+pc(m.tension),m.tension>.88?'Ослабь! Не мотай на рывке.':m.tension<.23?'Слабина! Подмотай или подними вершинку.':'Приподними удилище и выбирай леску при опускании.','Мотать'],
      net:['Подсачек','Нажми, когда метка войдёт в середину.','Подхватить']
    }[p]
+   if(m.live&&m.motor&&!m.canDrive)info.splice(0,3,'На ходу','Капитан ведёт лодку. Скоро можно закинуть.','Пассажир')
+   if(ready&&m.log.search&&!m.log.located&&!m.motor)info.splice(0,2,'Нужен звонкий удар','Нажми «Мотор», переместись и брось якорь.')
+   if(ready&&m.branches&&!m.motor)info[1]='Над водой ветки. Выбери настильный бросок.'
+   if(p==='fight')info[0]+=' · Силы рыбы '+pc(m.stamina)
    el('stageLabel').textContent=info[0]
    el('instruction').textContent=m.message&&(['ready','retrieve','empty'].includes(p))?m.message:info[1]
    el('windUp').textContent=info[2]+(ctx().touch?'':' · E')
