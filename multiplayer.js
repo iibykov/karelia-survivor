@@ -1,8 +1,9 @@
+import {netWeek,checkpoint} from './network-week.js'
 import {lineFrom,seating} from './casting.js'
 const $=id=>document.getElementById(id)
-const labels={camp:'лагерь',fish:'рыбалка',range:'рогатка'}
+const labels={camp:'лагерь',fish:'рыбалка',range:'рогатка',bear:'в лесу'}
 const valid=/^[\w-]{12}$/
-export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
+export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify,cutScene,album}){
  let ws,me,code='',key='',server='',activity='camp',world,selected=5,retry=0,timer,signal=0
  const onFile=location.protocol==='file:'
  const help=document.createElement('button')
@@ -13,17 +14,19 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
  const invite=()=>server+'/#room='+code
  const joinKey=()=>server+'/'+code+'/'+selected
  function send(data){if(ws?.readyState===1)ws.send(JSON.stringify(data))}
+ let restore=null
+ const week=netWeek({name,panel,send,choose,lobby,cutScene,album,leave,notify})
  function sendPose(){
    if(me==null)return
    const {state,match:m,walking}=ctx()
    send({type:'pose',activity,x:state.x,z:state.z,yaw:state.yaw,walk:walking,
-     ...(activity==='fish'&&m?.fish?{angle:m.bearing,length:m.dist,net:m.phase==='net',casting:m.phase==='flight',turn:m.log.casts,air:m.phase==='flight'?m.air:0,load:m.flex}:{}),
+     ...(activity==='fish'&&m?.fish?{angle:m.bearing,busy:m.phase!=='ready',dx:m.navX,dy:m.navY,length:m.dist,net:m.phase==='net',casting:m.phase==='flight',turn:m.log.casts,air:m.phase==='flight'?m.air:0,load:m.flex}:{}),
      shot:!!m?.tour?.held,gest:signal>performance.now()?1:0})
  }
  function stop(){
    clearTimeout(timer);send({type:'leave'})
    if(ws){ws.onclose=ws.onmessage=null;ws.close()}
-   ws=world=null;me=null;help.hidden=banner.hidden=true;key='';retry=0
+   week.reset();ws=world=null;me=null;help.hidden=banner.hidden=true;key='';retry=0
  }
  function leave(){stop();if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname);title()}
  function menu(initial='',error='',taken=[]){
@@ -32,7 +35,7 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
      '<div id="seats">'+crew.map(({id,name})=>'<button data-hero="'+id+'" '+(taken.includes(id)?'disabled':'')+'><img src="'+face(id)+'">'+name+(taken.includes(id)?' · занят':'')+'</button>').join('')+'</div>'+
      '<label class="netField">Код или ссылка друга<input id="joinCode" autocomplete="off" spellcheck="false" placeholder="Вставь приглашение"></label>'+
      (onFile?'<label class="netField">Адрес сервера<input id="hostUrl" spellcheck="false"></label><small>Для игры по сети нужен запущенный сервер. Можно вставить ссылку друга целиком.</small>':'')+
-     '<p id="netError" role="status"></p>',[[initial?'Войти':'Создать комнату',()=>request(!!initial)],[initial?'Создать комнату':'Войти',()=>request(!initial)],['Назад',leave]],'network')
+     '<p id="netError" role="status"></p>',[[initial?'Войти':'Создать комнату',()=>request(!!initial)],[initial?'Создать комнату':'Войти',()=>request(!initial)],...(checkpoint()?[['Продолжить неделю · день '+checkpoint().day,()=>request(false,checkpoint())]]:[]),['Назад',leave]],'network')
    $('netError').textContent=error
    $('joinCode').value=initial
    if($('hostUrl'))$('hostUrl').value=server
@@ -44,7 +47,8 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
    document.querySelectorAll('[data-hero]').forEach(b=>b.onclick=()=>select(+b.dataset.hero))
    select(selected)
  }
- function request(join){
+ function request(join,save=null){
+   restore=save
    const input=$('joinCode').value.trim()
    try{
      const link=join&&/^https?:/.test(input)?new URL(input):null
@@ -62,7 +66,7 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
    if(ws){ws.onclose=ws.onmessage=null;ws.close()}
    try{ws=new WebSocket(server.replace(/^http/,'ws')+'/play')}
    catch{return fail('Нужен доступный сервер игры. Проверь адрес.')}
-   ws.onopen=()=>send({type:'join',id:selected,code,key})
+   ws.onopen=()=>send({type:'join',id:selected,code,key,save:!code?restore:null})
    ws.onmessage=e=>{
      const data=JSON.parse(e.data)
      if(data.type==='error')return fail(data.text,data.taken)
@@ -82,10 +86,7 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
      }else if(data.type==='world'){
        world=data
        const {state}=ctx()
-       if(state.online){
-         state.hour=data.minutes/60
-         if(state.afterFish)state.afterFish.hour=state.hour
-       }
+       week.update(data,me,activity,state)
        if($('netPlayers'))roster()
        const label='● '+data.players.filter(p=>p.online).length+'/6 · '+data.score.reduce((sum,row)=>sum+row.grams,0)+' г · Банки '+data.score.reduce((sum,row)=>sum+row.hits,0)+' · В комнату'
        if(banner.textContent!==label)banner.textContent=label
@@ -114,7 +115,7 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
  }
  function choose(kind){
    const old=activity;activity=kind
-   if(kind==='camp')camp(me,old!=='camp')
+   if(kind==='camp'||kind==='bear')camp(me,old!=='camp')
    if(kind==='fish')fish(me)
    if(kind==='range')range(me)
    sendPose()
@@ -122,9 +123,9 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
  function lobby(){
    panel('Приглашение  /  '+code,'Своя компания',
      '<div class="netField"><input readonly id="invite"><button id="copyLink">Копировать</button></div>'+
-     '<div id="netPlayers"></div><small>На гряде две лодки. Видно, кто куда бросает. Каждый выбирает занятие сам. В лагере нажми E, чтобы вернуться сюда.</small>',
+     '<div id="netPlayers"></div>'+week.markup,
      [['В лагерь',()=>choose('camp')],['На рыбалку',()=>choose('fish')],['Рогатка',()=>choose('range')],['Выйти из комнаты',leave]],'network')
-   $('invite').value=invite();roster()
+   $('invite').value=invite();roster();week.bind(()=>world)
    $('copyLink').onclick=async()=>{
      try{await navigator.clipboard.writeText(invite());$('copyLink').textContent='Готово'}
      catch{
@@ -143,6 +144,22 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
    m.live=world?.players.filter(p=>p.activity==='fish'&&p.online)??[]
    const self=m.live.find(p=>p.id===me)
    if(!self)m.live.push({id:me,slot:[0,1,2,3,4,5].find(i=>!m.live.some(p=>p.slot===i))??0})
+   m.fleet=world?.week.boats
+   m.vessel=Math.floor((self?.slot??0)/3)
+   const b=m.fleet?.[m.vessel]
+   if(b){
+     m.canDrive=b.captain===me
+     m.command=act=>{if(m.canDrive)send({type:'act',act})}
+     m.fuel=Math.ceil(b.fuel)
+     m.motor=b.motor;m.course=b.course;m.driveX=b.vx;m.driveY=b.vy
+     m.log.anchored=b.anchor
+     const {x,y}=m.boat
+     if(['retrieve','bite','snag','fight'].includes(m.phase)){
+       const dx=m.dist*Math.sin(m.bearing)+x-b.x,dy=m.dist*Math.cos(m.bearing)+y-b.y
+       m.dist=Math.hypot(dx,dy);m.aim=Math.atan2(dx,dy)-m.drift
+     }
+     m.boat.x=b.x;m.boat.y=b.y
+   }
    m.updateLines()
    const buddy=m.live.find(p=>p.id!==me&&p.net&&Math.floor(p.slot/3)===Math.floor(self?.slot/3))
    if(buddy&&ctx().mode==='minigame'){
@@ -160,7 +177,12 @@ export function multiplayer({crew,panel,title,camp,fish,range,ctx,face,notify}){
 export function liveLines(m){
  const seats=seating(m.id,false)
  const people=m.live.slice().sort((a,b)=>a.id===m.id?-1:b.id===m.id?1:a.id-b.id)
- m.station=people.map(p=>({...seats[p.slot],id:p.id,slot:p.slot,load:p.load}))
+ m.station=people.map(p=>{
+   const seat={...seats[p.slot],id:p.id,slot:p.slot,load:p.load}
+   const i=Math.floor(p.slot/3),boat=m.fleet?.[i]
+   if(boat){seat.x+=boat.x-m.boat.x-i*10;seat.y+=boat.y-m.boat.y-i*12}
+   return seat
+ })
  m.lines=people.map((p,i)=>i?{...lineFrom(m.station[i],p.angle||0,p.length||0),age:p.casting?.3:2,turn:p.turn,casting:p.casting,air:p.air||0}:null)
  if(m.phase==='tangle'){
    const index=people.findIndex(p=>p.id===m.knot.id)

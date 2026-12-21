@@ -76,14 +76,15 @@ export function fishingUI(api){
    draw()
  }
  function toggleAnchor(){
-   if(round.live||round.phase!=='ready')return
+   if(round.live&&!round.canDrive||round.phase!=='ready')return
+   if(round.live){if(!round.log.anchored)api.anchor(round.bed==='rock');round.anchor();return}
    round.anchor(!round.log.anchored)
    if(round.log.anchored)api.anchor(round.bed==='rock')
    round.say(round.log.anchored?(round.bed==='rock'?'Бряк! Встали на камни.':'Глухой удар. '+beds[round.bed]+'.'):'Якорь поднят. Лодку сносит ветром.')
    draw()
  }
  function motor(){
-   if(round.live||round.phase!=='ready')return
+   if(round.live&&!round.canDrive||round.phase!=='ready')return
    clear();round.helm();round.message=''
    draw()
  }
@@ -218,7 +219,7 @@ export function fishingUI(api){
      '<p class="fishNote">'+(L.rig===0&&L.slot===2?'Колебалка тяжелее теста. Выбери «Универсал».':water.hint)+'</p><small>Укажи цель на воде или схеме. Голубые линии — друзья, красный цвет — риск перехлёста. Зажми заброс и отпусти у метки. Дай блесне опуститься, мотай. На удар отпусти и нажми снова.</small>',actions,'tackle')
    el('rig').onclick=()=>rig(L)
    el('mates').hidden=el('stance').hidden=!!s.online
-   if(s.online)el('rig').insertAdjacentHTML('afterend','<small>Сетевая рыбалка на гряде. Лодки на якоре, места выдаются при посадке.</small>')
+   if(s.online)el('rig').insertAdjacentHTML('afterend','<small>Сетевая рыбалка на гряде. Первый в лодке управляет мотором. Перед стартом всем нужно смотать лески.</small>')
    el('mates').onclick=()=>boatmates(L)
    el('stance').onclick=()=>{L.bow=!L.bow;box()}
    document.querySelectorAll('[data-sky]').forEach(k=>k.onclick=()=>{
@@ -312,7 +313,7 @@ export function fishingUI(api){
    const finished=ctx().state.cup&&m.log.casts>=3
    if(finished&&(m.phase==='ready'||m.phase==='empty')){api.finishSport(m);return}
    if(m.phase==='landed'){
-     if(ctx().state.online)api.scored(m.hooked.grams)
+     if(ctx().state.online)api.scored(m.hooked.grams,m.log.slot===1)
      const L=m.log,f=m.hooked
      scoreFish(L,m.id,f);L.records.push({...f,bait:lastBait,rig:rigName(L),player:m.id,spot:L.spot})
      const top=read('trophies',{})
@@ -334,11 +335,11 @@ export function fishingUI(api){
    el('eyes').textContent=(m.firstPerson?'От третьего':'От первого')+(pcKeys?' · V':'')
    el('dive').textContent=(m.underwater?'✓ ':'')+'Под водой'+(pcKeys?' · C':'')
    el('dive').setAttribute('aria-pressed',String(m.underwater))
-   el('helm').hidden=!ready||!!m.live
+   el('helm').hidden=!ready||!!m.live&&!m.canDrive
    el('helm').textContent=(m.motor?'Заглушить':'Мотор')+(pcKeys?' · M':'')
    el('anchor').textContent=(m.log.anchored?'Снять якорь':'Бросить якорь')+(pcKeys?' · R':'')
-   el('anchor').hidden=!ready||m.motor||!!m.live
-   el('wind').textContent=(m.wind<0?'← ':'→ ')+Math.abs(m.wind).toFixed(1)+' м/с · '+(m.motor?'На ходу':m.log.anchored?'На якоре':'Дрейф')
+   el('anchor').hidden=!ready||m.motor||!!m.live&&!m.canDrive
+   el('wind').textContent=(m.wind<0?'← ':'→ ')+Math.abs(m.wind).toFixed(1)+' м/с · '+(m.live?(m.canDrive?'Капитан ':'Пассажир ')+m.fuel+'% · ':'')+(m.motor?'На ходу':m.log.anchored?'На якоре':'Дрейф')
    el('dragLabel').hidden=el('lineBar').hidden=m.motor
    el('raise').textContent=m.motor?'↑ Вперёд':'↑ Подъём'
    const icon=m.motor?'motor':m.log.slot+'-'+m.log.paint

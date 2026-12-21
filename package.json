@@ -8,7 +8,7 @@
   "private": true,
   "scripts": {
     "build": "node build.cjs",
-    "test": "node rooms-test.cjs && node fish-test.cjs && node test.cjs",
+    "test": "node shared-test.cjs && node rooms-test.cjs && node fish-test.cjs && node test.cjs",
     "online": "node build.cjs online.html",
     "start": "node server.cjs",
     "lan": "npm run online && node server.cjs --lan",

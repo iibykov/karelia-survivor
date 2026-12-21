@@ -12,7 +12,7 @@ function createGame(html=fs.readFileSync(path.join(__dirname,'online.html'))){
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'})
    res.end(html)
  })
- const sockets=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:false})
+ const sockets=new WebSocketServer({noServer:true,maxPayload:8192,perMessageDeflate:false})
  server.on('upgrade',(req,socket,head)=>{
    if(req.url!=='/play'||sockets.clients.size>=120)return socket.destroy()
    const origin=req.headers.origin

@@ -1,3 +1,4 @@
+const week=require('./shared.cjs')
 const token=(n=18)=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replaceAll('+','-').replaceAll('/','_')
 const clamp=(v,l,h)=>Number.isFinite(v)?Math.max(l,Math.min(v,h)):0
 const send=(s,data)=>{if(s?.readyState===1&&(s.bufferedAmount||0)<65536)s.send(JSON.stringify(data))}
@@ -5,7 +6,7 @@ function createRooms(){
  const rooms=new Map()
  let tick
  function publish(r){
-   const snapshot={type:'world',players:[...r.seats.values()].map(({id,pose,socket,slot})=>({id,slot,...pose,online:!!socket})),score:r.score,minutes:480+Math.floor((Date.now()-r.since)/1000)%1080}
+   const snapshot={type:'world',players:[...r.seats.values()].map(({id,pose,socket,slot})=>({id,slot,...pose,online:!!socket})),score:r.score,week:r.week,minutes:Math.floor(r.week.time)}
    for(const p of r.seats.values())send(p.socket,snapshot)
  }
  function notice(r,id,action,value){
@@ -15,7 +16,7 @@ function createRooms(){
    let room,player,budget=50
    const idle=setTimeout(()=>{if(!player)s.close(1000)},60000)
    s.on('message',(buf,binary)=>{
-     if(binary||buf.length>2048||--budget<0)return s.close(1008)
+     if(binary||buf.length>8192||--budget<0)return s.close(1008)
      let msg
      try{msg=JSON.parse(buf)}catch{return s.close(1007)}
      if(!msg||typeof msg!=='object')return
@@ -23,7 +24,7 @@ function createRooms(){
      if(!player){
        if(type!=='join'||!Number.isInteger(id)||id<0||id>=6)return
        const code=msg.code||token(9)
-       if(!msg.code&&rooms.size<80)rooms.set(code,{code,since:Date.now(),seats:new Map(),score:Array.from({length:6},()=>({grams:0,hits:0,fish:0}))})
+       if(!msg.code&&rooms.size<80){const room={code,seats:new Map()};week.start(room,msg.save);rooms.set(code,room)}
        const r=rooms.get(code)
        if(!r)return send(s,{type:'error',text:'Комната не найдена. Проверь код или создай новую.'})
        const old=r.seats.get(id)
@@ -43,9 +44,12 @@ function createRooms(){
        room.seats.delete(player.id);player.socket=null
        publish(room);return s.close(1000)
      }
+     if(room.week.done)return
+     if(type==='act'){week.action(room,player,msg);return}
      if(type==='assist'&&player.pose.activity==='fish'){
        const partner=room.seats.get(msg.partner)
        if(partner?.pose.net&&partner.socket&&player!==partner&&Math.floor(player.slot/3)===Math.floor(partner.slot/3)){
+         if(!partner.helped){room.score[player.id].help++;partner.helped=true}
          send(partner.socket,{type:'help',id:player.id})
        }
        return
@@ -54,18 +58,23 @@ function createRooms(){
        const row=room.score[player.id]
        if(msg.hit===true&&player.pose.activity==='range'){row.hits++;notice(room,player.id,'hit',row.hits)}
        if(player.pose.activity==='fish'&&Number.isInteger(msg.grams)&&msg.grams>=100&&msg.grams<=2500){
+         room.week.raw=Math.min(100,room.week.raw+1)
+         row.big=Math.max(row.big,msg.grams)
+         if(msg.fifth)row.fifth++
          row.grams+=msg.grams;row.fish++;notice(room,player.id,'fish',msg.grams)
        }
        return
      }
-     if(type!=='pose'||!['camp','range','fish'].includes(msg.activity))return
+     if(type!=='pose'||!['camp','range','fish','bear'].includes(msg.activity))return
      if(msg.activity!==player.pose.activity){
        const occupied=[...room.seats.values()].map(p=>p.slot)
        player.slot=msg.activity==='fish'?[0,1,2,3,4,5].find(i=>!occupied.includes(i)):-1
        notice(room,player.id,msg.activity)
      }
      const num=(key,l,h)=>clamp(msg[key],l,h)
-     player.pose={activity:msg.activity,x:num('x',-1560,260),z:num('z',-1400,130),yaw:num('yaw',-7,7),walk:num('walk',0,1),
+     player.last=Date.now()
+     if(!msg.net)player.helped=false
+     player.pose={activity:msg.activity,busy:!!msg.busy,dx:num('dx',-1,1),dy:num('dy',-1,1),x:num('x',-1560,260),z:num('z',-1400,130),yaw:num('yaw',-7,7),walk:num('walk',0,1),
        angle:num('angle',-3.15,3.15),length:num('length',0,68),air:num('air',0,10),turn:num('turn',0,100000),
        net:msg.activity==='fish'&&!!msg.net,casting:!!msg.casting,load:num('load',0,1.3),shot:!!msg.shot,gest:num('gest',0,4)}
    })
@@ -79,7 +88,7 @@ function createRooms(){
    for(const r of rooms.values()){
      for(const p of r.seats.values())if(!p.socket&&Date.now()>p.until)r.seats.delete(p.id)
      if(!r.seats.size){rooms.delete(r.code);continue}
-     publish(r)
+     week.advance(r);publish(r)
    }
    if(!rooms.size){clearInterval(tick);tick=null}
  }

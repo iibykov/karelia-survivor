@@ -57,6 +57,26 @@ async function run(){
  const scoreboard=await d.locator('#netPlayers').innerText()
  console.log(scoreboard)
  assert.match(scoreboard,/1 бан\./)
+ if(!process.env.REAL){
+   await a.locator('#roomBar').click()
+   await c.locator('#roomBar').click()
+   for(const p of [a,d])await p.locator('[data-job=bear]').click()
+   for(let i=0;i<4;i++){
+     for(const p of [a,d]){
+       await p.waitForFunction(i=>+document.querySelector('#panel').dataset.rescue===i&&document.querySelector('#panel .eyebrow')?.textContent.endsWith('из 2'),i)
+       await p.locator('.actions button').first().click()
+     }
+   }
+   for(const p of [a,d])await p.waitForSelector('#invite')
+   for(const p of [a,d,c])await p.locator('[data-job=sleep]').click()
+   await a.waitForFunction(()=>document.querySelector('#supplies')?.textContent.includes('День 2'))
+   await a.waitForFunction(()=>JSON.parse(localStorage.getItem('karelia.coop.v5')).day===2)
+   await click(a,'Выйти из комнаты');await click(a,'Играть по сети')
+   await click(a,'Продолжить неделю · день 2')
+   await a.waitForFunction(()=>document.querySelector('#supplies')?.textContent.includes('День 2'))
+   assert.notEqual(await a.locator('#invite').inputValue(),link)
+   console.log('Cooperative rescue, new day and local resume OK')
+ }
  assert.deepEqual(errors,[])
  }finally{await b.close();server.close()}
 }

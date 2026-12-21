@@ -280,7 +280,7 @@ export function wildUI(api){
    const day=a.day-1
    if(day%7===0)closeWeek(a,s().afterFish)
    sync();save()
-   if(day%7===0)return panel('Семь ночей на Шалозере','Кто отличился',weekReport(a.recap),[['Проснуться · ещё неделя',resume],['Дневник',diary],['В меню',title]],'wild')
+   if(day%7===0)return panel('Семь ночей на Шалозере','Кто отличился',weekReport(a.recap),[['Проснуться · ещё неделя',()=>{s().trip='solo-'+Date.now();save();resume()}],['Снимки недели',()=>api.album(diary)],['Дневник',diary],['В меню',title]],'wild')
    panel('День '+day+' · '+api.room(a.player),forced?'Ребята довели до нар':late?'Договорили до четырёх':'До утра',
      '<p>'+report.hours+' ч сна · Настрой '+report.cheer+'/100</p><p>'+(report.ate?'Вчера за столом собрались все шестеро.':'Вчера каждый ужинал сам по себе.')+(report.raid?' Вороны тоже были.':'')+'</p>'+
      '<small>'+today(a)+' · Впереди ещё целый день.</small>',[['Проснуться',resume],['Дневник',diary]],'wild')

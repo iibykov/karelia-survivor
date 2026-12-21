@@ -14,6 +14,7 @@ import {pose,handle,stroke,boatGesture,campGesture} from './motion.js'
 import {clone as copyRig} from 'three/addons/utils/SkeletonUtils.js'
 import {illustrated,expression,castReady,boatTake} from './likeness.js'
 import {plan as campPlan} from './camp-map.js'
+import {album} from './album.js'
 import {wildUI} from './wild-ui.js'
 import {olympiad} from './olympiad.js'
 import {Skipping,skippingScene} from './skipping.js'
@@ -606,7 +607,33 @@ for(let i=0;i<120;i++){
 }
 flush(scene,false)
 const {kitchen,divide,mushrooms,berryGame}=campGames({panel,resume,next,tone,story,ctx:()=>({state,easy:prefs.easy})})
-const net=multiplayer({crew,panel,title,face:id=>portrait(crew[id]),notify,ctx:()=>({state,mode,walking,match}),
+const photoContext=()=>({
+ trip:state.online?net.world?.week.trip:state.trip||'free',
+ day:state.online?state.day:state.wild?1+(state.wild.day-1)%7:state.day+1,
+ name:crew[state.player??prefs.player].name
+})
+const photos=album({canvas,panel,context:photoContext})
+function rememberFrame(){
+ if(mode==='vignette'){
+   const label={bear:'Эти люди пережили встречу с медведем',creek:'Стакан за бортом',circle:'До четырёх утра',car:'Ооо, у нас ещё «Пикник» остался',B:'Наш корпус Б',pine:'За черникой'}[cut]
+   if(label)photos.queue(cut,label)
+ }else if(mode==='minigame'){
+   if(match?.fish){
+     if(match.jump>0)photos.queue('jump','Щука вышла на свечку',0)
+     else if(match.phase==='net')photos.queue('net','Подсачек сюда!',0)
+     else if(match.phase==='flight')photos.queue('cast','Первый заброс · '+match.bait.name,.14)
+     else if(match.phase==='tangle')photos.queue('tangle','А это чья леска?')
+   }else if(match?.sup&&match.arrivals===6)photos.queue('sup','Шестеро на одном сапе',0)
+   else if(match?.tug)photos.queue('tug','Неквалифицированная грязная работа')
+   else if(match?.carry)photos.queue('safe','Двести килограммов до берега')
+ }else if(mode==='play'){
+   if(t<petUntil)photos.queue('taiga','Тайга на связи')
+   else if(state.aboard)photos.queue('boat','По большой воде')
+   else if(hypot(state.x,state.z)<17)clockHour()>=20?photos.queue('night','У костра'):photos.queue('home','Снова приехали')
+ }else if(mode==='ride')photos.queue('ride','Большой и малый Чих-Пых',.6)
+ photos.capture(dt)
+}
+const net=multiplayer({cutScene,album:(back,id)=>photos.show(back,id),crew,panel,title,face:id=>portrait(crew[id]),notify,ctx:()=>({state,mode,walking,match}),
  camp(id,reset){
    match=null;angling.reset();walking=0
    if(id==null)return
@@ -621,7 +648,7 @@ const net=multiplayer({crew,panel,title,face:id=>portrait(crew[id]),notify,ctx:(
  }
 })
 const angling=fishingUI({
- sync:m=>net.sync(m),scored:grams=>net.score({grams}),
+ sync:m=>net.sync(m),scored:(grams,fifth)=>net.score({grams,fifth}),
  panel,tone,save:checkpoint,read,write,random:rand,face:id=>portrait(crew[id]),trophy,
  ctx:()=>({state,crew,touch,tease:prefs.tease,easy:prefs.easy}),
  move:w=>changePosition([w.x,w.z],w.yaw),
@@ -862,7 +889,7 @@ function read(k,def){try{return JSON.parse(localStorage.getItem('shal6'+k))??def
 function write(k,v){try{localStorage.setItem('shal6'+k,JSON.stringify(v))}catch{storage=false}}
 prefs={...prefs,...read('options',{})}
 reduced=prefs.eco;high=!reduced&&prefs.high;resize()
-const at=(d,n)=>state.wild?d===2&&n===2&&!!match?.sup:state.day===d&&state.stage===n
+const at=(d,n)=>state.online?false:state.wild?d===2&&n===2&&!!match?.sup:state.day===d&&state.stage===n
 const wildPoints={table:stove,fire,car,pine:berry[4],pier,range:[6,-1.7],mush:[-2,-12.7],wood:[-13,-3.3],fruit:berry[3],
  home:launch,sup:beachWater,lake0:bay,lake1:[waters[1].x,waters[1].z],lake2:[waters[2].x,waters[2].z]}
 function playWild(kind){
@@ -872,7 +899,7 @@ function playWild(kind){
  const activities=campGames({panel,resume,next:()=>life.complete(kind),tone,story,ctx:()=>({state,easy:prefs.easy})})
  ;({fruit:activities.berryGame,mush:activities.mushrooms,divide:activities.divide})[kind]()
 }
-const life=wildUI({rooms,scene:cutScene,leverage,
+const life=wildUI({album:back=>photos.show(back,state.trip),rooms,scene:cutScene,leverage,
  ctx:()=>({state,prefs,touch,walking}),panel,resume,save:checkpoint,read,title,choose,start,notify,
  autosave:()=>write('wild',state),move:changePosition,guide:navigate,exchange,speak,room,
  stories:(id,leave)=>talkTo(crew[id],leave),positions:(k,id)=>k==='bed'?bed(id):wildPoints[k],play:playWild,
@@ -882,6 +909,7 @@ const life=wildUI({rooms,scene:cutScene,leverage,
 })
 const baseStage=()=>state.free?(state.aboard?['Свободное плавание','У лагеря можно сойти на берег.',launch,'Причалить']:['Прогулка','У воды можно сесть в лодку.',pier,'Выйти на озеро']):days[state.day][state.stage]|| (state.stage===days[state.day].length?['Вечер у костра','Собраться за столом под тентом.',stove,'Ужинать']:[room(state.player),roomB(state.player)?'Иваныч и Чих ещё не всё обсудили.':'В домике уже шуршат спальниками.',bed(state.player),'Лечь на нары'])
 function stage(){
+ if(state.online)return ['Компания','',state.aboard?launch:pier,'В комнату']
  if(state.wild)return life.stage()
  const task=baseStage(),id=state.player
  if(id===0&&at(0,1))return [task[0],'Держи свой край. Иваныч ведёт по тропе.',...task.slice(2)]
@@ -1465,14 +1493,14 @@ function title(){
  let saved=read('save',null),opts=[]
  if(saved&&saved.day<7)opts.push(['Продолжить · '+(saved.day+1)+' день',()=>start(saved)])
  opts.push([saved&&saved.day<7?'Новая поездка':'В лагерь',()=>{if(saved&&saved.day<7)panel('Сначала','Новая поездка?','<p>Текущее сохранение заменится после старта.</p>',[['Начать',intro],['Назад',title]]);else intro()}],['Заезд через Пудож',()=>{let save=read('save',null);if(save&&save.day<7)panel('Сначала','Новая поездка?','<p>Прежнее сохранение заменится после начала недели.</p>',[['Поехали',pudozh],['Назад',title]]);else pudozh()}],['Настройки',()=>settings(title)])
- opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['Свободное выживание',life.menu],['Карельская олимпиада',sports.open],['Свободная рыбалка',weekend],['Рогатка',rangeMenu],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()],['Изнутри хижин',()=>rooms()],['Крупным планом',()=>detail(6)])
+ opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['Свободное выживание',life.menu],['Карельская олимпиада',sports.open],['Свободная рыбалка',weekend],['Рогатка',rangeMenu],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()],['Альбом поездок',()=>photos.show(title)],['Изнутри хижин',()=>rooms()],['Крупным планом',()=>detail(6)])
  if(lakeTake)opts.splice(1,0,['Чих · 2025',()=>detail(0,3)])
  if(boatTake)opts.splice(1,0,['Чих · 2024',()=>detail(0,1)])
  opts.splice(1,0,['Играть по сети',()=>net.menu()],['На лодках',goBoating])
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 4.0 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 5.0 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -1559,6 +1587,7 @@ function pause(){
 function resume(){setMode('play');updateHud()}
 function start(save){
  angling.reset();roadChat=null;match=null;walking=0;scattered=null;state={...save}
+ state.trip??='solo-'+Date.now()
  walkCamp=campWalk();nextChat=t+9;reply=null;banterTurn=null;campTime=0
  cast(save.player??prefs.player);camTilt=.26;cameraYaw=state.yaw;chime()
  if(state.wild){life.sync();if(state.afterFish)life.recover()}
@@ -1624,7 +1653,7 @@ function finish(){
  const total=keepsakes.filter(([key])=>book[key]).length
  const album='<div class="exchange"><b>В дневнике '+total+' из '+keepsakes.length+'</b>'+
    keepsakes.filter(([key])=>book[key]).map(([,name])=>name).join(' · ')+'</div>'
- panel('Семь дней на Шалозере','Всем досталось','<p>Сейф на берегу. Медведь ушёл. Обе лодки на месте. Последний «Пикник» поделили на шестерых.</p><p>За дверью хижины снова светает. Через год — сюда же?</p>'+album,[['Дневник поездок',()=>journal(finish)],['Ещё одна неделя',intro],['В меню',title]],'finish')
+ panel('Семь дней на Шалозере','Всем досталось','<p>Сейф на берегу. Медведь ушёл. Обе лодки на месте. Последний «Пикник» поделили на шестерых.</p><p>За дверью хижины снова светает. Через год — сюда же?</p>'+album,[['Дневник поездок',()=>journal(finish)],['Снимки недели',()=>photos.show(finish,state.trip)],['Ещё одна неделя',intro],['В меню',title]],'finish')
 }
 const chats=['А если мотор Большой Чих Пых, то я теперь запасной?','Завтра надо попросить якорь брякать поближе к берегу.','На шестерых сап маловат. Зато на дне места сколько угодно.','Дим, ты стакан-то где оставил?','Дым всегда выбирает того, кто только что пересел.','Иваныч, как руки? Цепь во сне не держишь?','А вдруг в машине ещё один?']
 function sleep(){
@@ -1696,6 +1725,7 @@ function updateTour(){
  const dx=aKey('KeyD','ArrowRight')-aKey('KeyA','ArrowLeft')
  const dy=aKey('KeyW','ArrowUp')-aKey('KeyS','ArrowDown')
  const event=g.tick(dt,dx,dy)
+ if(event==='hit')photos.queue('hit','Банка, до свидания!',0)
  if(state.online&&event==='hit')net.score({hit:true})
  if(event)tone(event==='hit'?1120:176,.2,.11,event==='hit'?521:61)
  if(event&&(g.complete||!g.ammo)){
@@ -2152,9 +2182,9 @@ function updateHud(){
  $('#pause').textContent=mode==='minigame'?'×':'II'
  if(mode!=='play')return
  if(state.online){
-   $('#day').textContent=crew[state.player].name+' · В сети'
+   $('#day').textContent=crew[state.player].name+' · День '+state.day+' из 7'
    $('#legend').textContent='WASD · ходить    /    G · помахать    /    E · компания'
-   $('#mission').textContent='Лагерь на Шалозере'
+   $('#mission').textContent='Шалозеро · '+(state.rain?'Дождь':'Ясно')+' · Сытость '+(net.world?.week.fed[state.player]??78)+'%'
    $('#hint').textContent='Кнопка «Компания» откроет занятия и приглашение.'
    $('#tips').hidden=false;$('#auto').hidden=$('#mapbtn').hidden=true
    $('#use').textContent=touch?'Компания':'E · Компания'
@@ -2262,7 +2292,7 @@ function stepScene(){
  if(mode==='play'||mode==='title')campTime+=dt
  const {x,z,day,stage:n,aboard}=state
  const intro=mode==='title'||mode==='finish'||mode==='settings'&&back==='title'
- const y=aboard?0:height(x,z),carrying=day===0&&n>=1&&n<=2,hunt=day===3&&n>0&&n<6
+ const y=aboard?0:height(x,z),carrying=day===0&&n>=1&&n<=2,hunt=!state.online&&day===3&&n>0&&n<6
  const skyState=weather.update(intro?-1:day,intro?(mode==='finish'?8:19.8):clockHour(),dt,t,intro?0:x,intro?0:z,state.wild?intensity(state.wild):(state.rain||state.fishing&&state.afterFish.rain||!state.online&&day===4&&n<4)&&!intro?.92:0)
  const {rain,night,dusk}=skyState
  glass.opacity=.87*dusk
@@ -2281,7 +2311,7 @@ function stepScene(){
  if(aboard){boat.position.set(x,.04+sin(t*2.7)*.07,z);boat.rotation.set(.022*sin(t*2),state.yaw,.03*cos(2*t),'YXZ');hero.position.y=.08+boat.position.y;hero.position.z-=cos(state.yaw)*1.4;hero.position.x-=sin(state.yaw)*1.4}
  else{boat.position.set(launch[0],.065*sin(t*2.4),launch[1]);boat.rotation.set(0,-pi/2,.016*sin(t*2))}
  boat.visible=!at(2,2)&&!match?.skip
- const towing=day===5&&n>=2&&n<=3
+ const towing=!state.online&&day===5&&n>=2&&n<=3
  tow.visible=!at(2,2)&&!match?.skip
  if(towing){
     const twist=(match?.tug?match.sway*.53:0)
@@ -2665,9 +2695,9 @@ function stepScene(){
    if(net.waving)greeting(hero)
    for(const f of friends){
      const remote=net.players.find(p=>p.id===f.id)
-     if(!remote)continue
+     if(!remote?.online)continue
      const m=f.m
-     m.visible=remote.online&&remote.activity!=='fish'
+     m.visible=remote.online&&!['fish','bear'].includes(remote.activity)
      if(!m.visible)continue
      const point=new V(remote.x,height(remote.x,remote.z),remote.z)
      const last=m.userData.networkPosition??=point.clone()
@@ -2726,6 +2756,7 @@ function run(now){
  weather.reflect(renderer,camera,state.aboard||land(state.x,state.z)<30,t,prefs.eco,high)
  if(mode==='chat'){focusCamp();closeUp.draw(dt)}
  else renderer.render(scene,camera)
+ rememberFrame()
  requestAnimationFrame(run)
 }
 Promise.all([castReady,laikaReady,fishReady,trailReady]).then(()=>{

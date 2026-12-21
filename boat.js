@@ -118,8 +118,12 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
      if(speed>.4)draw(behind(k*1.5+.32,.53+k*.52),behind(k*1.5+.42,.55+k*.53),.01)
      else draw(start,start,0)
    })
-   boat.rotation.y=phi+(m.motor?m.course:PI/2)
+   boat.rotation.y=phi+(m.fleet?.[m.vessel]?.course??(m.motor?m.course:PI/2))
    tow.position.copy(pt(12,-10,.07*sin(2*t)));tow.rotation.y=phi+(m.motor?m.course:PI/2+.22)
+   if(m.fleet){
+     const other=m.fleet[1-m.vessel]
+     tow.position.copy(pt(other.y-m.boat.y,m.boat.x-other.x,.07*sin(2*t)));tow.rotation.y=phi+other.course
+   }
    for(const [i,obj] of [boat,tow].entries())waterMat.uniforms.boats.value[i].set(obj.position.x,obj.position.z,sin(obj.rotation.y),cos(obj.rotation.y))
    reeds.visible=m.site===1
    reeds.position.copy(center);reeds.rotation.y=phi
@@ -152,10 +156,10 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
      if(!m.station[i]){
        tackle[i].base.visible=false;tackle[i].line(start,start,0);continue
      }
-     const {id,seat,x,y,slot=i}=m.station[i],person=people[ids.indexOf(id)],craft=slot<3?boat:tow,other=m.lines[i]
+     const {id,seat,x,y,slot=i}=m.station[i],person=people[ids.indexOf(id)],craft=Math.floor(slot/3)===(m.vessel||0)?boat:tow,other=m.lines[i]
      person.visible=true
      const {base,crank,rotor,spool,through,parts,line}=tackle[i],c=m.contestants[id]
-     const idle=m.motor
+     const idle=m.fleet?.[Math.floor(slot/3)]?.motor??m.motor
      base.visible=!idle
      crank.rotation.x=i?t*5:m.crank
      crank.scale.x=!i&&m.firstPerson?-1:1

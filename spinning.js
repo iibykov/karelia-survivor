@@ -77,16 +77,17 @@ export class Spin {
    return depthAt(this.site,p.x,p.y)
  }
  anchor(down){
-   if(this.live)return
+   if(this.live)return this.command?.('anchor')
    if(this.phase!=='ready')return
    this.log.anchored=down;this.motor=false;this.driveX=this.driveY=0
  }
  helm(){
-   if(this.live)return
+   if(this.live)return this.command?.('engine')
    if(this.phase!=='ready')return
    this.motor=!this.motor;this.course=PI/2;this.log.anchored=false;this.driveX=this.driveY=0
  }
  sail(dt,side,gas){
+   if(this.live){this.navX=side;this.navY=gas;return}
    if(this.log.anchored)return
    const b=this.boat,lastX=b.x,lastY=b.y
    const scale=3.2/max(1,hypot(side,gas))
