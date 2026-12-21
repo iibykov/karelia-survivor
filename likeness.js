@@ -5,6 +5,7 @@ import * as T from 'three'
 // Reuse geometry and texture between the world, SUP, close-ups and album.
 const pack=typeof __LOCAL_CAST__==='undefined'?null:__LOCAL_CAST__
 export const illustrated=!!pack
+export const boatTake=pack?.boatTake
 const {PI,sin,cos,sqrt,exp,abs,max,min}=Math
 const mix=T.MathUtils.lerp,step=(a,b,x)=>T.MathUtils.smoothstep(x,a,b)
 const loading=[]
@@ -39,6 +40,10 @@ if(atlas){
     front.rgb=mix(front.rgb,vec3(.039,.008,.006),jaw*speech*.86);
     float glint=1.-smoothstep(.035,.18,length(vFeature.xy+vec2(.31,-.23)));
     front.rgb+=vec3(.34,.32,.28)*glint;
+    if(vMapUv.x<.333 && vMapUv.y>.5){
+     float iris=1.-smoothstep(.15,.88,length(vFeature.xy));
+     front.rgb+=vec3(.048,.038,.03)*iris;
+    }
     diffuseColor*=mix(mix(front,temple,vCheek.z),side,vScalp.z);
    `)
  }
@@ -61,7 +66,7 @@ function makeGeometry(id,points){
  const [tileX,tileY]=[(id%3)*512,Math.floor(id/3)*512]
  const base=crown[id],profile=outlines[id],first=profile[0][0],last=profile.at(-1)[0]
  const unit=[.000829,.000812,.000827,.000815,.000856,.000829][id]
- const feature=[],xyz=[],uv=[],rgb=[],idx=[],scalp=[],cheek=[],blink=[],talk=[],brow=[]
+ const easeSmile=[],feature=[],xyz=[],uv=[],rgb=[],idx=[],scalp=[],cheek=[],blink=[],talk=[],brow=[]
  const rearCenter=[255,253,254,262,259,254][id]
  const eyes=[33,263].map((p,i)=>{
    const q=points[i?362:133]
@@ -88,6 +93,12 @@ function makeGeometry(id,points){
    talk.push((base-x)*unit*.18*round,-(id===0?.019:.014)*open-.002*round,.004*round-.005*open)
    const up=bell(x-ex,y-ey+30,42,18)*face
    brow.push(0,.006*up,.001*up)
+   if(id===0){
+     const corner=bell(abs(x-base)-53,y-lip,25,24)*face
+     const cheeks=bell(abs(x-base)-80,y-278,40,43)*face
+     const lips=bell(x-base,y-lip,52,22)*face
+     easeSmile.push((base-x)*.00012*corner,-.009*corner-.005*cheeks+.00058*(y-lip)*lips,-.004*cheeks+.002*lips)
+   }
  }
  // Estimate the front surface from a smooth local fit to measured depth.
  // Nearby portrait samples dominate. The nose and lips have finer support.
@@ -106,9 +117,9 @@ function makeGeometry(id,points){
      sum+=d*f;w+=f
    }
    const k=step(.28,.78,cosine)*step(.02,1.8,w)*step(123,199,y)*(1-step(last-92,last-35,y))
-   const ridge=(id===0?12:6)*bell(x-points[1][0],y-points[1][1],19,24)
-   const flesh=id===0?5*bell(abs(x-base)-77,y-277,31,37)+8*bell(x-base,y-414,81,42)
-     -4*bell(abs(x-base)-31,y-308,8,11)-4*bell(abs(x-base)-67,y-226,35,15):0
+   const ridge=(id===0?7:6)*bell(x-points[1][0],y-points[1][1],19,24)
+   const flesh=id===0?8*bell(abs(x-base)-77,y-277,31,37)+8*bell(x-base,y-414,81,42)
+     -4*bell(abs(x-base)-31,y-308,8,11)-2*bell(abs(x-base)-67,y-226,35,15):0
    return mix(shape,sum/(w+.00001)+ridge+flesh,k*.9)
  }
  const N=id===0?169:113,H=id===0?148:104
@@ -137,7 +148,7 @@ function makeGeometry(id,points){
      const azimuth=Math.sign(a)*(PI-abs(a))/2.16
      const bu=rearCenter-azimuth*min(r*.88,132-44*step(.59,.86,h))
      const bv=min(483,(id===2?54:24)+(yBack-first)*1.086)
-     const light=(1.06+.14*visible-.1*blend)*(1-.32*step(.77,1,h)*(1-visible))
+     const light=((id===0?1.03:1.06)+.14*visible-.1*blend)*(1-.32*step(.77,1,h)*(1-visible))
      const edge=step(.73,1,side)
      const fx=mix(x,center+s*r*(id===2?.83:.951),edge)
      // Reproject skin and stubble across the side plane of the jaw.
@@ -169,7 +180,7 @@ function makeGeometry(id,points){
  for(const [name,data,size] of [['feature',feature,4],['position',xyz,3],['uv',uv,2],['scalp',scalp,3],['cheek',cheek,3],['color',rgb,3]])g.setAttribute(name,new T.Float32BufferAttribute(data,size))
  g.setIndex(idx);g.computeVertexNormals()
  g.morphTargetsRelative=true
- g.morphAttributes.position=[blink,talk,brow].map(list=>new T.Float32BufferAttribute(list,3))
+ g.morphAttributes.position=(id===0?[blink,talk,brow,easeSmile]:[blink,talk,brow]).map(list=>new T.Float32BufferAttribute(list,3))
  return g
 }
 // Tapered wisps follow the crown and hairline, with a tighter curl on
@@ -233,12 +244,13 @@ export function sculptedHead(body,id){
  }
  return {head,eyes,mouth,brows,hat}
 }
-export function expression(head,blink,say=0,lift=0){
+export function expression(head,blink,say=0,lift=0,smile=.6){
  if(!illustrated)return
  const morph=head.children[0].morphTargetInfluences
  morph[0]=blink;morph[1]=say;morph[2]=lift
+ if(morph.length===4)morph[3]=1-smile
  const strands=head.children[1]
- if(strands?.name==='groom')strands.morphTargetInfluences.splice(0,3,blink,say,lift)
+ if(strands?.name==='groom')strands.morphTargetInfluences.splice(0,morph.length,...morph)
 }
 
 function join(idx,start,i,j,n){

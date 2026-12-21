@@ -82,9 +82,22 @@ class Surface:
         self.name,self.material,self.weights,self.color,self.tile=name,material,weights,color,tile
         self.p,self.faces,self.uv,self.col,self.w,self.opened=[],[],[],[],[],[]
     def grid(self,n,m,fn,flip=False):
-        for j in range(m):
-            for i in range(n+1):
-                p,u,v,k,*rest=fn(i/n,j)
+        # Keep the seam split for UVs but evaluate the surface periodically.
+        # Relax the control cage across and along the fibres independently.
+        rows=[[fn(i/n,j) for i in range(n+1)] for j in range(m)]
+        fabric=self.material==cloth
+        if fabric:
+            positions=[[V(item[0]) for item in row[:n]] for row in rows]
+            for iteration in range(3):
+                def relaxed(i,j):
+                    mid=positions[j][i]
+                    across=positions[j][(i+1)%n]+positions[j][i-1]-2*mid
+                    along=(positions[j+1][i]+positions[j-1][i]-2*mid) if 0<j<m-1 else V((0,0,0))
+                    return mid+.145*across+.12*along
+                positions=[[relaxed(i,j) for i in range(n)] for j in range(m)]
+        for j,row in enumerate(rows):
+            for i,(p,u,v,k,*rest) in enumerate(row):
+                if fabric:p=positions[j][i%n]
                 tile=rest[0] if rest else self.tile
                 self.p.append(world(p))
                 self.uv.append(((tile%3*512+10+492*sat(u))/1536,1-(tile//3*512+10+492*sat(v))/1024))
@@ -160,6 +173,21 @@ class Surface:
                     flutter.append((x,back+.029*w*(1 if back>0 else -1),y+.009*w))
                 shape('Swing',swing)
                 shape('Flutter',flutter)
+            elif morph=='jersey':
+                # The belly compresses below the sternum as the actor bends.
+                folds=[]
+                for x,back,y in self.p:
+                    w=step(.88,1.04,y)*step(1.37,1.18,y)*step(.04,-.15,back)
+                    a=sin(73*y+4*sin(11*x+2*y)+1.2*sin(17*x))
+                    folds.append((x*(1+.024*w),back-.009*w*a,y+.013*w*a))
+                shape('Gather',folds)
+            elif morph=='sleeve':
+                folds=[]
+                for x,back,y in self.p:
+                    w=step(1.215,1.255,y)*step(1.426,1.36,y)
+                    phase=76*y+41*back+6*sin(14*x)
+                    folds.append((x+.005*w*sin(phase),back+.005*w*cos(phase),y+.015*w))
+                shape('Bunch',folds)
             else:
                 shape('Open',self.opened)
         obj.modifiers.new('Trail','ARMATURE').object=rig
@@ -174,7 +202,7 @@ chain=Surface('Chain',gold,'chest','dbb573')
 chain.line([(.087*sin(t*.15708),1.482-.018*cos(t*.15708),.014+.085*cos(t*.15708)) for t in range(-20,21)],.0016)
 chain.finish()
 
-tee=Surface('The Wave',cloth,trunk,'efece6')
+tee=Surface('The Wave',cloth,trunk,'ece9e1')
 def jersey(p,a,u,v,k):
     x,y,z=p
     c,s=cos(a),sin(a)
@@ -182,30 +210,33 @@ def jersey(p,a,u,v,k):
     side=abs(s)**3
     # Gravity folds hanging from armpits and the tuck above the drawstring.
     f=(.004*sin(11*a+y*4)+.003*cos(a*17-y*10))*(.24+side+.42*waist)
-    f+=.006*sin(y*82+5*cos(3*a+y*6)+a*2)*waist**2
-    f+=.007*cos(53*y-5*cos(3*a+2*y))*side
-    f-=.009*exp(-((y-1.206-.087*s*s+.022*s)/.014)**2)*abs(s)
+    f+=.004*sin(y*72+4*cos(3*a+y*6)+a*2)*waist**2
+    for level,slope,phase in [(1.025,.046,.2),(1.142,-.064,1.1),(1.262,.058,2.4)]:
+        height=y-level-slope*sin(2*a+phase)
+        f+=(.005*exp(-(height/.026)**2)-.004*exp(-((height+.021)/.013)**2))*(.2+.8*abs(s))
+    f+=.005*cos(47*y-4*cos(3*a+2*y))*side
+    f-=.006*exp(-((y-1.206-.087*s*s+.022*s)/.014)**2)*abs(s)
     f-=.005*exp(-((y-1.107-.04*sin(5*a))/.018)**2)*waist
     f+=waist*(.012+.017*max(0,-c))
     p[0]+=f*s
-    p[1]+=(.006*sin(3*a)+.008*cos(5*a-.2)-.016*c)*waist
+    p[1]+=(.006*sin(2*a)+.004*cos(4*a-.2)-.019*c)*waist
     p[2]+=f*c
-    k*=1+f*16-.19*side-.16*step(1.31,1.48,y)
+    k*=.98+(f-waist*.013)*15-.15*side-.27*step(1.31,1.47,y)
     # Cast the soft contact shadow of the two cuffs into the knit.
     k*=1-.37*exp(-((x+.098)/.091)**2)*step(1.09,1.2,y)*step(.3,.85,c)
     if c>.26:
         # Keep the print centred and the knit scale continuous on the flanks.
         def fit(t):
             return .5+(.5 if t>0 else -.5)*(min(.84,abs(t)*2)+.16*step(.42,.82,abs(t)))
-        return p,fit((x-.026)/.272),fit((1.277-y)/.277),k,0
+        return p,fit((x-.021)/.252),fit((1.277-y)/.277),k,0
     return p,1-abs(a)/pi,v,k,1
 tee.loft([(.87,.187,.134,0,.017,.52),(.863,.202,.149,0,.017,.83),(.874,.21,.157,0,.018,.96),
  (.89,.21,.157,0,.019,.88),(.916,.22,.166,0,.021,1),(.95,.218,.173,0,.024,1),
  (1.015,.221,.177,0,.026,1),(1.094,.222,.177,0,.026,1),(1.16,.22,.17,0,.023,.99),
  (1.215,.218,.164,0,.015,.94),(1.28,.228,.17,0,.009,1),(1.35,.24,.159,0,.003,1),
  (1.397,.249,.136,0,-.002,1),(1.431,.241,.112,0,-.003,.95),
- (1.455,.197,.096,0,0,.92),(1.478,.121,.089,0,0,.9),(1.482,.071,.061,0,0,.81)],80,4,jersey)
-tee.finish()
+ (1.455,.197,.096,0,0,.92),(1.478,.121,.089,0,0,.9),(1.482,.071,.061,0,0,.81)],100,5,jersey)
+tee.finish('jersey')
 collar=Surface('Rib knit',cloth,'chest','eac66f')
 # Turn the binding in against the throat so the neck cannot show through
 # between the collar and the shoulder during a deep nod.
@@ -217,36 +248,41 @@ collar.finish()
 
 # Sweatshirt draped from the back over both shoulders. Two flattened
 # sleeves cross under the beard, one loop folds back through the knot.
-wool=Surface('Melange • back and shoulders',cloth,'chest','fffaf6',2)
+wool=Surface('Melange • back and shoulders',cloth,'chest','f0ede8',2)
 wool.loft([(1.048,.182,.012,0,-.171,.53),(1.051,.199,.025,0,-.17,.82),
  (1.107,.203,.028,0,-.171,.93),(1.119,.21,.032,0,-.172,.84),
  (1.183,.218,.035,0,-.161,1),(1.305,.23,.04,0,-.159,.97),(1.408,.245,.054,0,-.121,.9),
  (1.461,.214,.057,0,-.088,1),(1.495,.151,.039,0,-.076,.97),(1.499,.066,.016,0,-.069,.88)],
  64,3,lambda p,a,u,v,k:([p[0],p[1]+.017*sin(3*a+.3)*v,p[2]+.015*sin(13*p[0]+1.8)**2+.013*sin(p[0]*79+3*v)+.043*sin(a)**4],u,v,k*(.91-.17*sin(p[0]*79+3*v))))
 for s in [-1,1]:
-    wool.path([(s*.179,1.349,-.136,.064,.023,.65,0),(s*.176,1.43,-.122,.094,.035,.94,0),
-       (s*.165,1.476,-.066,.093,.037,1,.05*s),(s*.16,1.478,.008,.076,.025,1,.19*s),
-       (s*.139,1.467,.075,.075,.034,1,.38*s),(s*.087,1.45,.126,.049,.024,.91,.52*s),
-       (-.055 if s>0 else -.08,1.431,.159,.044,.032,.8,.8*s)],36,5,(1,0,0),.145)
-wool.path([(-.012,1.437,.15,.037,.026,.64,0),(-.071,1.438,.177,.045,.035,1,.6),
- (-.115,1.457,.162,.042,.034,1,.9),(-.127,1.428,.152,.04,.022,.8,1),
- (-.092,1.399,.172,.037,.023,.87,1.2),(-.04,1.393,.188,.034,.024,.82,1.5)],32,5,(0,1,0),.17)
-wool.path([(-.09,1.421,.142,.03,.021,.55,0),(-.089,1.375,.183,.044,.029,.83,-.15),
- (-.115,1.291,.176,.056,.031,1,-.38),(-.126,1.217,.161,.048,.027,.93,-.24),
- (-.129,1.177,.162,.044,.016,.78,-.22)],36,5,(1,0,0),.16)
-wool.path([(-.083,1.434,.164,.022,.02,.53,.2),(-.081,1.396,.207,.04,.026,.87,.27),
- (-.091,1.321,.217,.045,.025,1,.14),(-.074,1.23,.209,.051,.022,1,-.15),
- (-.063,1.196,.212,.04,.022,.85,-.28),(-.064,1.19,.212,.041,.021,.69,-.26)],40,5,(1,0,0),.18)
+    wool.path([(s*.179,1.349,-.136,.064,.023,.65,0),(s*.176,1.43,-.122,.074,.029,.94,0),
+       (s*.169,1.458,-.079,.077,.033,.98,.12*s),(s*.165,1.473,-.014,.078,.028,1,.28*s),
+       (s*.139,1.468,.054,.064,.024,.98,.22*s),(s*.106,1.451,.099,.056,.022,.94,.13*s),
+       (s*.066,1.438,.133,.045,.02,.91,.12*s),
+       (-.059 if s>0 else -.085,1.412,.166,.043,.023,.82,.22*s)],48,6,(1,0,0),.098)
+# The outer sleeve crosses the sternum in a soft diagonal.
+wool.path([(.173,1.473,-.018,.041,.016,.8,0),(.146,1.481,.062,.047,.015,.97,.19),
+ (.091,1.461,.115,.046,.015,.98,.32),(.03,1.437,.151,.041,.014,.96,.48),
+ (-.064,1.411,.182,.034,.014,.79,.53)],32,6,(1,0,0),.084)
+wool.path([(-.045,1.407,.154,.032,.019,.53,0),(-.082,1.429,.178,.035,.021,.88,.25),
+ (-.121,1.457,.162,.04,.021,.98,.75),(-.139,1.442,.135,.036,.023,.91,1.2),
+ (-.111,1.40,.147,.031,.023,.87,1.35),(-.062,1.388,.176,.027,.02,.66,1.5)],40,6,(0,1,0),.11)
+wool.path([(-.094,1.423,.151,.032,.02,.56,0),(-.098,1.375,.183,.043,.021,.8,-.25),
+ (-.109,1.291,.173,.044,.026,1,-.38),(-.108,1.217,.168,.042,.026,.92,-.27),
+ (-.104,1.178,.177,.037,.021,.7,-.22)],42,6,(1,0,0),.126)
+wool.path([(-.067,1.423,.17,.023,.017,.52,.06),(-.072,1.395,.194,.035,.022,.79,.15),
+ (-.069,1.34,.214,.038,.026,.95,.18),(-.06,1.271,.217,.041,.023,1,-.15),
+ (-.049,1.211,.219,.045,.021,.88,-.36),(-.047,1.182,.216,.038,.02,.72,-.34)],46,6,(1,0,0),.135)
 wool.finish('cloth')
 rib=Surface('Cuffs',cloth,'chest','e6e2db',2)
-for x,y,z in [(-.131,1.203,.163),(-.064,1.19,.214)]:
+for x,y,z in [(-.105,1.199,.178),(-.047,1.192,.217)]:
     rib.loft([(y-.066,.001,.001,x+.009,z+.009,.27),
               (y-.067,.035,.021,x+.009,z+.009,.63),
               (y-.063,.037,.023,x+.009,z+.009,1),
               (y-.055,.036,.022,x+.008,z+.008,.88),
               (y-.014,.041,.023,x,z,1),(y-.009,.042,.024,x,z,.94),
-              (y-.005,.042,.024,x,z,.77),(y,.037,.019,x,z,.64)],36,2,
-              lambda p,a,u,v,k:([p[0],p[1]+.007*sin(a+.7)*v,p[2]+.007*sin(3*a+v)],u,v,k))
+              (y-.005,.042,.024,x,z,.77),(y,.037,.019,x,z,.64)],44,3,
+              lambda p,a,u,v,k:([p[0],p[1]+.012*sin(a+.7)*v,p[2]+.007*sin(3*a+v)],u,v,k))
 rib.finish('cloth')
 
 for i,s in enumerate((-1,1)):
@@ -259,20 +295,20 @@ for i,s in enumerate((-1,1)):
         # Fold the inside crease more tightly than the point of the elbow.
         span=.068-.024*sat(z/.055)
         return blend(fore,upper,step(1.088-span,1.088+span,y))
-    sleeve=Surface(f'Raglan {i}',cloth,shoulder,'fff8e2')
+    sleeve=Surface(f'Raglan {i}',cloth,shoulder,'eee9e1')
     def fabric(p,t,u,v,k):
-        f=.004*cos(9*t+p[1]*9)+.003*cos(5*t-17*p[1])+.002*sin(6*t+48*p[1])
+        f=.0025*cos(7*t+p[1]*9)+.003*cos(4*t-13*p[1])+.002*sin(5*t+42*p[1])
         p[0]+=f*sin(t)
         p[2]+=f*cos(t)
-        p[1]+=.008*s*sin(t)*v
+        p[1]+=.012*s*sin(t)*v+.004*cos(3*t)*v
         return p,u,v,k*(1+23*f)
     sleeve.loft([(1.223,.071,.074,a,-.009,.42),(1.217,.088,.092,a,-.009,.83),
        (1.223,.089,.092,a,-.009,1),(1.232,.089,.092,a,-.009,.88),
        (1.236,.087,.091,a,-.009,.93),(1.254,.088,.09,a,-.009,1),
        (1.319,.088,.094,a,-.009,.98),(1.382,.09,.102,a-s*.004,-.009,1),
        (1.431,.079,.087,a-s*.02,-.009,1),(1.451,.071,.07,a-s*.041,-.009,.98),
-       (1.467,.037,.054,a-s*.055,-.009,.82),(1.473,.001,.001,a-s*.062,-.009,.73)],40,2,fabric)
-    sleeve.finish()
+       (1.467,.037,.054,a-s*.055,-.009,.82),(1.473,.001,.001,a-s*.062,-.009,.73)],60,4,fabric)
+    sleeve.finish('sleeve')
     limb=Surface(f'Elbow {i}',skin,arm_weights,'dedbda',4)
     def tendon(p,t,u,v,k):
         x,y,z=p
@@ -361,7 +397,7 @@ for i,s in enumerate((-1,1)):
         if y>.69:return blend(thigh,'pelvis',step(.767,.927,y))
         return blend(calf,thigh,step(.382,.529,y))
     def pleat(p,t,u,v,k):
-        f=(.004*cos(7*t+p[1]*7)+.003*cos(11*t-p[1]*7)+.007*cos(93*p[1]+4*sin(t*3+p[1]*4)))*(.42+.74*step(.69,.377,p[1]))
+        f=(.004*cos(7*t+p[1]*7)+.003*cos(11*t-p[1]*7)+.005*cos(79*p[1]+3*sin(t*3+p[1]*4)))*(.42+.74*step(.69,.377,p[1]))
         p[0]+=f*sin(t)
         p[2]+=f*cos(t)
         return p,u,v,k*(1+f*22)
@@ -369,11 +405,11 @@ for i,s in enumerate((-1,1)):
     leg.loft([(.289,.059,.064,x,0,.38),(.351,.069,.069,x,0,.69),(.376,.078,.078,x,0,1),
       (.409,.075,.077,x,0,.96),(.459,.082,.084,x,.008,1),(.519,.083,.086,x,.004,1),
       (.592,.092,.098,x,0,1),(.658,.098,.109,x,0,1),(.73,.107,.116,x,0,1),(.79,.106,.12,x,0,.93),
-      (.84,.103,.119,x,0,.92),(.89,.084,.085,x,0,.79)],40,3,pleat)
+      (.84,.103,.119,x,0,.92),(.89,.084,.085,x,0,.79)],54,4,pleat)
     leg.loft([(.597,.014,.051,x+.087*s,.002,.68),(.604,.023,.065,x+.087*s,.002,.94),
       (.71,.025,.069,x+.092*s,.005,.93),(.721,.022,.067,x+.092*s,.005,.57),
       (.723,.029,.07,x+.092*s,.005,1),(.757,.028,.071,x+.094*s,.005,1),
-      (.765,.017,.065,x+.094*s,.005,.83)],24,2)
+      (.765,.017,.065,x+.094*s,.005,.83)],40,3)
     leg.finish()
     def sole(px,y,pz):return blend(boot,calf,step(.063,.188,y))
     shoe=Surface(f'Milan • rubber {i}',rubber,sole,'ffffff',5)

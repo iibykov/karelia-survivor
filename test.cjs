@@ -402,7 +402,29 @@ function testWild(){
        const hair=head.getObjectByName('groom')
        check(hair.geometry.attributes.position.count>20000,'portrait strands')
        expression(head,.18,.81,.45)
-       check(hair.morphTargetInfluences.join(',')==='0.18,0.81,0.45','facial hair motion')
+       check(hair.morphTargetInfluences.join(',')==='0.18,0.81,0.45,0.4','facial hair motion')
+       if(boatTake){
+         check(boatTake.length>140&&boatTake.every(row=>row.length===15&&row.every(Number.isFinite)),'recorded take')
+         const joints=[rig.spine,head,...hands,...elbows,...elbows.map(b=>b.getObjectByName('wrist'))]
+         let previous,peak=0,low=2,high=0
+         for(let frame=0;frame<280;frame++){
+           boatGesture(rig,frame/24,boatTake)
+           person.m.updateMatrixWorld(true)
+           const angles=joints.map(j=>j.quaternion.clone())
+           if(previous)angles.forEach((a,i)=>{peak=Math.max(peak,a.angleTo(previous[i]))})
+           previous=angles
+           const point=person.m.worldToLocal(joints[6].getWorldPosition(new T.Vector3()))
+           low=Math.min(low,point.y);high=Math.max(high,point.y)
+           for(const name of ['sleeve0','sleeve1','jersey']){
+             const weight=rig.body.getObjectByName(name).morphTargetInfluences[0]
+             check(weight>=0&&weight<=1,'fabric motion')
+           }
+         }
+         check(peak<.48&&low<1.01&&high>1.3,'wrist travel and continuity '+[low,high,peak])
+         pose(rig,13)
+         campGesture(rig,13,.13,boatTake)
+         check(rig.head.quaternion.toArray().every(Number.isFinite),'camp gesture')
+       }
        detail(0)
        label('Руки в боки');showDetail()
        check(!tool.visible&&detailPose===1,'akimbo')
@@ -425,7 +447,7 @@ function testWild(){
      }
      for(const key of ['uv','scalp','cheek'])check(g.attributes[key].array.every(v=>v>=0&&v<=1),'atlas coordinates '+key)
      expression(head,.5,.75,.25)
-     check(weights.join(',')==='0.5,0.75,0.25','expression controls')
+     check(weights.slice(0,3).join(',')==='0.5,0.75,0.25','expression controls')
      expression(head,0)
      check(portrait(person,1.56).length>30000,'side render')
      check(portrait(person,.1,true).length>30000,'standing pose')

@@ -1,3 +1,4 @@
+import {expression} from './likeness.js'
 import {toss} from './skillet.js'
 import * as T from 'three'
 const {sin,cos,PI,max,min,atan2,acos,hypot}=Math
@@ -9,12 +10,12 @@ const V=T.Vector3,down=new V(0,-1,0)
 function elbowWrist(r,i){
  return r.id===0?r.elbows[i].getObjectByName('wrist'):null
 }
-function reach(r,i,x,y,z,pole=.58,lower=.321){
+function reach(r,i,x,y,z,pole=.58,lower=.321,lift=0){
  const shoulder=r.hands[i],elbow=r.elbows[i],s=i?1:-1
  const ray=new V(x,y,z).sub(shoulder.position)
  const d=clamp(ray.length(),.065,.309+lower),upper=.313
  ray.normalize()
- const out=new V(s*pole,-1,r.id===4?.02:-.44)
+ const out=new V(s*pole,-1,r.id===4?.02:-.44+lift*1.63)
  out.addScaledVector(ray,-ray.dot(out)).normalize()
  const h=(d*d+upper*upper-lower*lower)/(2*d)
  const mid=out.multiplyScalar(Math.sqrt(max(0,upper*upper-h*h))).addScaledVector(ray,h)
@@ -47,7 +48,7 @@ export function fingers(r,i,open){
  if(mesh)mesh.morphTargetInfluences[0]=open
 }
 
-export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crouch=0){
+export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crouch=0,balance=0){
  const {id,body,head,spine,feet,knees,ankles,hands}=r
  const [width,advance,shift,turn,cant]=stance[id]
  const q=time*(1.46+id*.067)+id*2.7,breathe=sin(q)
@@ -63,17 +64,20 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
      cloth.morphTargetInfluences[Flutter]=bounce
    }
  }
+ if(id===0)clothPose(r,.08+.17*a+.39*crouch,.24+.17*a*sin(phase),.24-.17*a*sin(phase))
  const bias=show?1:.66+.34*sin(q*.28)
- const hip=rest*(shift*bias+.009*sin(q*.64))+.023*sin(phase)*a
- body.position.set(hip,sit?-.435:mix(-.029-.005*bias,-.075-.029*cos(phase*2),a)-.184*crouch,-.168*crouch)
- body.rotation.set(0,-.116*cos(phase)*a,0)
+ const chikh=id===0
+ const stride=chikh?phase+.018*sin(phase):phase
+ const hip=balance+rest*(shift*bias+.009*sin(q*.64))+(chikh?-.033*sin(stride-.12):.023*sin(phase))*a
+ body.position.set(hip,sit?-.435:mix(-.029-.005*bias,chikh?-.052-.016*cos(2*stride-.24):-.075-.029*cos(phase*2),a)-.184*crouch,-.168*crouch)
+ body.rotation.set(0,-.116*cos(phase)*a,chikh?-.026*sin(stride)*a:0)
  spine.position.y=.948+.005*breathe
- spine.rotation.set((.039+.009*breathe+.122*a+(sit?.066:0)),turn*rest+.234*cos(phase)*a+.024*sin(q*.79),
+ spine.rotation.set((.039+.009*breathe+(chikh?.055:.122)*a+(sit?.066:0)),turn*rest+(chikh?.212*cos(stride-.32):.234*cos(phase))*a+.024*sin(q*.79),
    hip*.96+.013*breathe)
  spine.scale.set(1+.008*breathe,1,1+.013*breathe)
  head.rotation.set(.036+.03*cos(q)-.095*a,-turn*rest*.91-.083*cos(phase)*a+(show?0:.24*sin(q*.51)*cos(q*.18)*rest),cant*rest-spine.rotation.z*.67+.018*cos(q))
  for(let i=0;i<2;i++){
-   const s=i?1:-1,f=phase+i*PI
+   const s=i?1:-1,f=stride+i*PI
    const wrist=elbowWrist(r,i)
    if(wrist)wrist.rotation.set(.065*sin(q+i)+a*.13*sin(f),s*(.14+.09*cos(f)),s*.086)
    fingers(r,i,carry?0:.56+.19*cos(q+i))
@@ -86,20 +90,22 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
    }else{
      // Heel strike, planted sole and toe-off. Solve each two-link leg to
      // its ankle; counterrotate the boot independently of the shin.
-     const swing=max(0,-sin(f)),rise=swing*swing
+     const cycle=(f/(2*PI))%1
+     const swing=chikh?sin(PI*ramp(cycle,.57,.99)):max(0,-sin(f)),rise=swing*swing
      const shade=ankle.getObjectByName('contact')
      if(shade)shade.visible=rise*a<.08
-     const z=mix(advance*s,.349*cos(f),a)-body.position.z+leg.position.x*sin(body.rotation.y)
+     const travel=chikh?.297*(cycle<.57?1-2*cycle/.57:2*ramp(cycle,.57,1)-1):.349*cos(f)
+     const z=mix(advance*s,travel,a)-body.position.z+leg.position.x*sin(body.rotation.y)
      const x=mix(width,.108,a)*s-hip-leg.position.x
-     const y=.8+body.position.y-.196*a*rise
-     const d=clamp(hypot(y,x,z),.12,.7999),u=.435,v=.365
-     const bend=acos(clamp((d*d-u*u-v*v)/(2*u*v),-1,1))
-     const pitch=-atan2(z,hypot(y,x))-atan2(v*sin(bend),u+v*cos(bend))
+     const y=.8+body.position.y-(chikh?.116:.196)*a*rise
+     const d=clamp(hypot(y,x,z),.12,.7999),femur=.435,v=.365
+     const bend=acos(clamp((d*d-femur*femur-v*v)/(2*femur*v),-1,1))
+     const pitch=-atan2(z,hypot(y,x))-atan2(v*sin(bend),femur+v*cos(bend))
      const roll=atan2(x,y)
      leg.rotation.set(pitch,0,roll,'ZXY')
      knee.rotation.set(bend,0,0)
      ankle.quaternion.copy(leg.quaternion).multiply(knee.quaternion).invert()
-       .multiply(new T.Quaternion().setFromEuler(new T.Euler(a*(.53*rise-.087*cos(f)),s*(.17-.14*a)-body.rotation.y,0)))
+       .multiply(new T.Quaternion().setFromEuler(new T.Euler(a*(chikh?.34*rise+.16*sin(2*PI*cycle-1.4)*rise-.04*cos(f):.53*rise-.087*cos(f)),s*(.17-.14*a)-body.rotation.y,0)))
    }
    if(carry||sit){
      reach(r,i,s*(carry?.198:.218),carry?1.09:1.034,(carry?.53:.382)+s*.032)
@@ -107,15 +113,31 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
    }
    const [px,py,pz,pole]=poses[id][i]
    const relax=show?1:.5+.5*clamp(2.4*sin(.33*q+i*1.1),-1,1)
-   reach(r,i,mix(mix(s*(Math.abs(hands[i].position.x)+.05),px,relax),s*.257,a),
-     mix(mix(.797,py,relax)+.012*sin(q+i),.91-.109*cos(f),a),
-     mix(mix(.127,pz,relax)+.014*cos(q+i),.131-.363*cos(f),a),mix(pole??.58,.22,a))
+   reach(r,i,mix(mix(s*(Math.abs(hands[i].position.x)+.05),px,relax),s*(chikh?.293:.257),a),
+     mix(mix(.797,py,relax)+.012*sin(q+i),chikh?.844-.032*cos(f-.32):.91-.109*cos(f),a),
+     mix(mix(.127,pz,relax)+.014*cos(q+i),chikh?.071-.229*cos(f-.26):.131-.363*cos(f),a),mix(pole??.58,.22,a))
  }
 }
 
 export function speakPose(r,t,span,syllable){
  const {id,head,spine}=r
  pose(r,t,0,0,false,false,true)
+ if(id===0){
+   const phrase=(at,span)=>Math.exp(-(((t-at)/span)**2))
+   const invite=phrase(.73,.38)+.68*phrase(2.48,.42)
+   const shrug=phrase(1.6,.41)+.55*phrase(3.28,.6)
+   const active=ramp(t,0,.26)*(1-ramp(t,span-.1,span+.55))
+   spine.rotation.x+=.074*invite+.032*shrug
+   spine.rotation.y+=.083*invite-.062*shrug
+   head.rotation.set(.046*invite+.043*syllable-.047*shrug,.039+.105*shrug,.055*shrug-.024*invite)
+   reach(r,1,.273+.056*invite,.835+.42*invite*active,.141+.283*invite*active,.45)
+   reach(r,0,-.235-.03*shrug,1.009+.103*shrug,.101+.287*shrug*active,1.33)
+   fingers(r,1,.65+.34*invite)
+   fingers(r,0,.78+.19*shrug)
+   turnWrist(r,1,new T.Quaternion().setFromEuler(new T.Euler(-1.39,-.25,-.61)),invite*active)
+   clothPose(r,.29*invite,.15+.42*shrug,.17+.56*invite)
+   return
+ }
  const beat=t*(1.94+id*.11),active=min(1,max(0,(span-t)*2))*min(1,t*3.1)
  const emph=(.5-.5*cos(beat*2))*active
  const side=[1,0,1,0,1,1][id]
@@ -137,8 +159,119 @@ export function speakPose(r,t,span,syllable){
  }
 }
 
-// Both palms turn onto the hips. The eyes lead the change of posture.
-export function akimbo(r,t){
+// A single-camera take. Normalise all image offsets by shoulder span,
+// filter out the camera pan, then solve the missing depth with contact
+// constraints at the hip, thigh and temple. Samples are private cast data.
+const ramp=(x,a,b)=>T.MathUtils.smoothstep(x,a,b)
+function takeSample(track,frame){
+ const tail=track.length-1,k=Math.min(frame,tail),j=Math.floor(k),u=k-j
+ const a=track[Math.max(0,j-1)],b=track[j],c=track[min(j+1,tail)],d=track[min(j+2,tail)]
+ const loop=ramp(frame,tail,tail+16)
+ return b.map((v,i)=>mix(v+.5*u*(c[i]-a[i]+u*(2*a[i]-5*v+4*c[i]-d[i]+u*(3*(v-c[i])+d[i]-a[i]))),track[0][i],loop))
+}
+function clothPose(r,compression,left,right){
+ for(const [name,value] of [['jersey',compression],['sleeve0',left],['sleeve1',right]]){
+   const part=r.body.getObjectByName(name)
+   if(part)part.morphTargetInfluences[0]=clamp(value,0,1)
+ }
+}
+function turnWrist(r,i,world,amount){
+ const wrist=elbowWrist(r,i)
+ if(!wrist)return
+ const local=r.hands[i].quaternion.clone().multiply(r.elbows[i].quaternion).invert().multiply(world)
+ wrist.quaternion.slerp(local,amount)
+}
+const pocketRotation=s=>{
+ const x=new V(.78,0,s*.625).normalize(),y=new V(s*.625,.69,-.78).normalize()
+ return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,x.clone().cross(y)))
+}
+export function boatGesture(r,time,track){
+ if(!track?.length){akimbo(r,time);return}
+ const frame=(time*15)%(track.length+15),f=frame+8
+ const [roll,lean,depth,tilt,pitch,yaw,smile,blink,brow,lx,ly,lz,rx,ry,rz]=takeSample(track,frame)
+ const envelope=(a,b,c,d)=>ramp(f,a,b)*(1-ramp(f,c,d))
+ const forward=clamp(.65*depth+.35*envelope(56,74,144,161),0,1)
+ const laugh=envelope(97,104,118,126),bend=.39*forward
+ const shift=clamp(.46*lean-.068,-.075,.082)
+ const toEar=envelope(93,105,119,132)*(.94+.06*ramp(1.13-ly,.08,.91))
+ pose(r,time,0,0,false,false,true,.29*forward,shift*.39)
+ const {spine,head,body}=r
+ spine.rotation.set(.04+bend+.016*laugh*sin(15*time),-.065+.12*yaw+.045*sin(time*1.6),
+   .54*roll-.028+shift*.2)
+ head.rotation.set(.63*pitch-.102-bend*.97,.85*yaw+.035,.79*tilt-spine.rotation.z)
+ const wink=max(0,1-Math.abs((time+1.64)%3.73-1.6)*12)
+ expression(head,max(wink,clamp((blink-.35)*1.45,0,1)),.16*laugh*(1+sin(time*13))+.08*smile,brow,.07+.88*smile)
+ const point=envelope(74,82,85,94),show=envelope(18,26,29,39),drop=envelope(54,63,66,74)
+ const down=envelope(121,132,142,155)
+ const settle=ramp(f,145,162)
+ const loose=max(drop,settle,1-ramp(f,8,18))
+ const elbowShift=.013*sin(time*2.9)
+ for(let i=0;i<2;i++){
+   const s=i?1:-1,X=i?rx:lx,Y=i?ry:ly,Z=i?rz:lz
+   const spread=i?show+point:down
+   const release=clamp(max(spread,loose,i?0:toEar),0,1)
+   const thigh=forward*(1-spread)
+   const wrist=new V(s*(.242-.056*thigh)+clamp((X-s*.75)*.063,-.032,.032),
+     1.015-.066*thigh+clamp((1.24-Y)*.097,-.04,.04),.101+.153*thigh)
+   wrist.lerp(new V(s*.286,.835,.11+forward*.19),loose)
+   wrist.lerp(new V(s*(i?.334:.224)+elbowShift,i?1.109+.118*show:.986,.399+.031*point+clamp(Z*.21,-.035,.035)),spread)
+   if(!i){
+     // Follow the moving head. Aim just behind the fingertips so the
+     // fingers brush the temple without sending the palm into the face.
+     const ear=new V(-.139,-.04,.012).applyQuaternion(head.quaternion).add(head.position)
+     ear.y+=.007*sin(time*18);ear.x+=.004*cos(time*17)
+     wrist.lerp(ear,toEar)
+     wrist.z+=.175*sin(PI*toEar)
+     wrist.x-=.081*sin(PI*toEar)
+   }
+   const raised=i?0:toEar
+   reach(r,i,...wrist.toArray(),mix(1.62,.51,release)+raised*.41,.264,raised)
+   turnWrist(r,i,pocketRotation(s),(1-release)*(1-.52*thigh))
+   if(i){
+     turnWrist(r,i,new T.Quaternion().setFromEuler(new T.Euler(-1.15+.21*point,.27,-.28)),spread)
+   }else{
+     turnWrist(r,i,head.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(-3.23,.27,.15))),toEar)
+   }
+   fingers(r,i,clamp(.94-.31*loose-.26*thigh+(i?.055*spread:-.21*toEar),0,1))
+ }
+ clothPose(r,forward,.28+.57*toEar,.18+.57*show+.17*point)
+ const prev=takeSample(track,Math.max(0,frame-3))
+ for(const name of ['sweater','cuffs']){
+   const cloth=body.getObjectByName(name)
+   if(!cloth)continue
+   const {Swing,Flutter}=cloth.morphTargetDictionary
+   cloth.morphTargetInfluences[Swing]=clamp((prev[0]-roll)*3.2-.89*roll,-.8,.8)
+   cloth.morphTargetInfluences[Flutter]=clamp(.63*forward+.5*(depth-prev[2]),0,1)
+ }
+}
+
+// Briefly bring the recorded gestures into idle moments in camp.
+// The base pose keeps control as soon as the player begins to walk.
+export function campGesture(r,t,move,track){
+ if(!track||move>=.48)return
+ const clock=t%32-7
+ const weight=ramp(clock,0,1.3)*(1-ramp(clock,9.7,11.3))*(1-ramp(move,.01,.48))
+ if(!weight)return
+ const joints=[r.body,r.spine,r.head,...r.hands,...r.elbows,...r.feet,...r.knees,...r.ankles,
+   ...r.elbows.map(b=>b.getObjectByName('wrist'))]
+ const morphs=[r.head.children[0],r.head.children[1],...r.elbows.map(b=>b.getObjectByName('grip')),
+   ...['sweater','cuffs','jersey','sleeve0','sleeve1'].map(name=>r.body.getObjectByName(name))]
+ const base=joints.map(j=>[j.position.clone(),j.quaternion.clone(),j.scale.clone()])
+ const weights=morphs.map(m=>m.morphTargetInfluences.slice())
+ boatGesture(r,clock,track)
+ joints.forEach((j,i)=>{
+   const [position,rotation,scale]=base[i]
+   j.position.lerp(position,1-weight)
+   j.quaternion.slerp(rotation,1-weight)
+   j.scale.lerp(scale,1-weight)
+ })
+ morphs.forEach((m,i)=>weights[i].forEach((v,j)=>{
+   const a=m.morphTargetInfluences
+   a[j]=mix(v,a[j],weight)
+ }))
+}
+
+function akimbo(r,t){
  pose(r,t,0,0,false,false,true)
  const shift=sin(t*1.6),laugh=max(0,sin(2.1*t-.9))**3
  r.spine.rotation.x+=.048+.036*laugh
@@ -148,14 +281,7 @@ export function akimbo(r,t){
  for(let i=0;i<2;i++){
    const s=i?1:-1
    reach(r,i,s*.245,1.015+.009*shift*s,.09,1.6,.264)
-   const wrist=elbowWrist(r,i)
-   if(wrist){
-     const x=new V(.78,0,s*.625).normalize()
-     const y=new V(s*.625,.69,-.78).normalize()
-     const palm=new T.Matrix4().makeBasis(x,y,x.clone().cross(y))
-     wrist.quaternion.copy(r.hands[i].quaternion).multiply(r.elbows[i].quaternion)
-       .invert().multiply(new T.Quaternion().setFromRotationMatrix(palm))
-   }
+   turnWrist(r,i,pocketRotation(s),1)
    fingers(r,i,.93)
  }
 }

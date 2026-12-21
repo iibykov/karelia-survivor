@@ -47,6 +47,8 @@ export function dress(root){
      m.name=original.name
      if(original.morphTargetDictionary)m.morphTargetDictionary={...original.morphTargetDictionary}
      if(m.morphTargetDictionary?.Swing!==undefined)m.name=original.name==='Cuffs'?'cuffs':'sweater'
+     if(m.morphTargetDictionary?.Gather!==undefined)m.name='jersey'
+     if(m.morphTargetDictionary?.Bunch!==undefined)m.name='sleeve'+original.name.at(-1)
      if(/^Hands[01]$/.test(m.name)){
        elbows[+m.name.at(-1)].add(m)
        m.name='grip'

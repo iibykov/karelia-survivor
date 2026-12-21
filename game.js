@@ -2,9 +2,9 @@ import {skillet} from './skillet.js'
 import {trailReady} from './atelier.js'
 import {focusPass} from './focus.js'
 import {laika,laikaReady} from './laika.js'
-import {pose,handle,stroke,akimbo} from './motion.js'
+import {pose,handle,stroke,boatGesture,campGesture} from './motion.js'
 import {clone as copyRig} from 'three/addons/utils/SkeletonUtils.js'
-import {illustrated,expression,castReady} from './likeness.js'
+import {illustrated,expression,castReady,boatTake} from './likeness.js'
 import {plan as campPlan} from './camp-map.js'
 import {wildUI} from './wild-ui.js'
 import {olympiad} from './olympiad.js'
@@ -1161,9 +1161,9 @@ for(const person of crew){
 }
 let detailPose=0
 let detailId=6,detailTime=0,detailAngle=0,detailNear=false,slow=false,detailSlot=1,detailAction=false
-function detail(id){
- detailPose=0;detailId=id;detailTime=0;detailNear=false;detailAction=false;slow=false
- detailAngle=id===6?-.61:id>6?.03:id===0?.34:.22
+function detail(id,initialPose=0){
+ detailPose=initialPose;detailId=id;detailTime=0;detailNear=false;detailAction=false;slow=false
+ detailAngle=initialPose===1?.08:id===6?-.61:id>6?.03:id===0?.34:.22
  const switchTo=n=>()=>detail(n)
  const label=id===6?'Тайга':id>6?id===7?'Окунь':'Щука':nicknames[id]
  const opts=[['←',switchTo((id+8)%9)],['→',switchTo((id+1)%9)],
@@ -1179,7 +1179,7 @@ function detail(id){
    opts.push(['Приманка',()=>{detailSlot=(detailSlot+1)%4;detailTime=0}],
      ['× 0,25',()=>{slow=!slow;$('.actions button:nth-child(5)').textContent=slow?'× 1':'× 0,25'}])
  }
- if(id===0&&illustrated)opts.push(['Руки в боки',()=>{
+ if(id===0&&illustrated)opts.push([initialPose===1?'Сковорода':'Руки в боки',()=>{
    detailPose=(detailPose+1)%3
    detailAction=false;detailTime=0
    $('.actions button:nth-child(4)').textContent='В движении'
@@ -1236,12 +1236,11 @@ function showDetail(){
  else if(illustrated){
    const rig=model.userData
    rig.tool.visible=false
-   if(id===0){
+   if(id===0&&detailPose!==1){
      const blink=max(0,1-abs((time+.69)%3.41-1.6)*11)
-     const smile=detailPose===1?max(0,sin(2.1*time-.9))**3:0
-     expression(rig.head,blink,smile*(.5+.26*cos(time*13)),smile*.83)
+     expression(rig.head,blink,0,0,.58+.21*cos(time*1.7))
    }
-   if(detailPose===1)akimbo(rig,time)
+   if(detailPose===1)boatGesture(rig,time,boatTake)
    else if(detailAction)pose(rig,time,time*(id===0?5.55:7),id===0?.81:.89)
    else{
      pose(rig,time,0,0,false,false,true)
@@ -1262,6 +1261,10 @@ function showDetail(){
    target.copy(meal.parent.localToWorld(new V(0,0,.035)))
    target.y=Y+1.089*model.scale.y
  }else if(id===0&&near)target.y=Y+1.505*model.scale.y
+ if(detailPose===1&&near){
+   const pivot=model.userData.head.getWorldPosition(new V())
+   target.lerp(pivot,.66);target.y-=.036
+ }
  const span=(pan?(near?.54:.93):pet?(near?.563:1.13):(near?(id===0?.785:1.06):2.39))*max(1,(pan?.78:width)/camera.aspect)
  const distance=span/(2*Math.tan(.208))
  camera.fov=.416*180/pi;camera.updateProjectionMatrix()
@@ -1282,10 +1285,11 @@ function title(){
  if(saved&&saved.day<7)opts.push(['Продолжить · '+(saved.day+1)+' день',()=>start(saved)])
  opts.push([saved&&saved.day<7?'Новая поездка':'В лагерь',()=>{if(saved&&saved.day<7)panel('Сначала','Новая поездка?','<p>Текущее сохранение заменится после старта.</p>',[['Начать',intro],['Назад',title]]);else intro()}],['Заезд через Пудож',()=>{let save=read('save',null);if(save&&save.day<7)panel('Сначала','Новая поездка?','<p>Прежнее сохранение заменится после начала недели.</p>',[['Поехали',pudozh],['Назад',title]]);else pudozh()}],['Настройки',()=>settings(title)])
  opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['Свободное выживание',life.menu],['Карельская олимпиада',sports.open],['Свободная рыбалка',weekend],['Рогатка',rangeMenu],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()],['Крупным планом',()=>detail(6)])
+ if(boatTake)opts.splice(1,0,['Чих · 2024',()=>detail(0,1)])
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 2.5 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 2.6 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -2167,6 +2171,9 @@ function stepScene(){
   if(job&&job.moving)m.userData.stride=(m.userData.stride??i)+dt*[6.4,8.02,9.21,8.91,6.83,7.96][id]
   animateMan(m,job?m.userData.stride??i:stepT+i,following?walking:job?.moving?.74:0,carrying,aboard&&!at(2,2))
   const {hands,head,tool}=m.userData
+  if(boatTake&&id===0&&!aboard&&!job&&!carrying&&mode==='play'&&!state.evening&&!at(3,4)){
+    campGesture(m.userData,t,following?walking:0,boatTake)
+  }
   if(job&&!job.moving){
     const gesture=sin(campTime*2.7+i)
     if(!illustrated){
