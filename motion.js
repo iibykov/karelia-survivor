@@ -64,7 +64,7 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
      cloth.morphTargetInfluences[Flutter]=bounce
    }
  }
- if(id===0)clothPose(r,.08+.17*a+.39*crouch,.24+.17*a*sin(phase),.24-.17*a*sin(phase))
+ clothPose(r,.08+.17*a+.39*crouch,.24+.17*a*sin(phase),.24-.17*a*sin(phase))
  const bias=show?1:.66+.34*sin(q*.28)
  const shiftFeet=rest*sin(q*.64+id)*[.013,.018,.022,.02,.009,.016][id]
  const chikh=id===0

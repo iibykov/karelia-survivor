@@ -65,7 +65,10 @@ if(atlas){
     vec3 cavity=mix(vec3(.051,.009,.008),teeth,enamel);
     vec3 vermilion=texture2D(map,vMapUv+vec2(0.,sign(-lip)*14./1024.)).rgb*vec3(.84,.68,.68);
     front.rgb=mix(front.rgb,mix(vermilion,cavity,seam),inside*(1.-smoothstep(.45,.97,abs(lip)))*max(eyePose.y*.93,speech));
-    diffuseColor*=mix(mix(front,temple,vCheek.z),side,vScalp.z);
+    vec3 surface=mix(mix(front,temple,vCheek.z),side,vScalp.z).rgb;
+    float grain=fract(sin(dot(floor(vMapUv*vec2(3072.,2048.)),vec2(12.9898,78.233)))*43758.5453);
+    float detail=1.-smoothstep(.00045,.0019,length(fwidth(vMapUv)));
+    diffuseColor.rgb*=surface*(1.+.065*(grain-.5)*detail);
    `)
  }
 }

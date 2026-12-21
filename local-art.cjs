@@ -12,4 +12,5 @@ if(pack){
  }
 }
 module.exports={__LOCAL_CAST__:JSON.stringify(pack),
+ __COMPANY_GLB__:JSON.stringify(pack?fs.readFileSync('art/company.glb').toString('base64'):null),
  __TRAIL_GLB__:JSON.stringify(pack?fs.readFileSync('art/chikh.glb').toString('base64'):null)}

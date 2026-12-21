@@ -390,7 +390,7 @@ export function outdoorActor(parent,id,swim=false){
  root.scale.setScalar(height*(swim?.91:1))
  const feet=[],hands=[],elbows=[],knees=[],ankles=[]
  const key=id+(swim?'water':'trail')
- const trail=id===0&&!swim&&hasTrail
+ const trail=!swim&&hasTrail
  if(!trail)section(chest,key,p=>torso(p,id,swim),{region:'neck',other:face.head})
  if(!trail)section(body,key+'waist',({loft})=>{
    loft([[.782,.103,.08,0,.6],[.817,hip*.84,.107,-.01,.76],[.855,hip,.117,-.011,.86],
