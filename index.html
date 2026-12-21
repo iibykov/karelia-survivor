@@ -398,6 +398,13 @@ button:disabled{opacity:.52}
  #ui.freeWorld #aim{top:68px;left:77%}
  #ui.freeWorld #tips{bottom:20px}
 }
+#veil.detail{background:none;backdrop-filter:none;padding:0;align-items:flex-end;touch-action:none;cursor:grab}
+#veil.detail #panel{width:100%;border:0;border-radius:0;box-shadow:none;background:linear-gradient(transparent,#071a19df 55%);padding:22px 10px max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;cursor:default}
+.detail .eyebrow{display:none}
+#veil.detail h2,#veil.detail .actions{margin:0;justify-content:center}
+#veil.detail h2{font-size:24px}
+#veil.detail button{padding:10px 14px;min-width:42px}
+@media(max-width:800px){#veil.detail #panel{gap:7px}#veil.detail button{font-size:13px;padding:8px;min-height:37px}#veil.detail .actions{gap:5px}}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>

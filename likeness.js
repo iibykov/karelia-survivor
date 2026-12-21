@@ -19,19 +19,25 @@ const atlas=pack?texture(pack.image):null
 export const rear=pack?texture(pack.rear):null
 export const weave=pack?texture(pack.shirts):null
 export const castReady=Promise.all(loading)
-const cache=[]
+const cache=[],locksCache=[]
 let skin
 if(atlas){
  skin=new T.MeshStandardMaterial({map:atlas,roughness:.89,vertexColors:true})
  // Blend the side of the scalp with hair from the same head. Keep lighting,
  // depth, skinning, shadows and morph targets in the standard shader.
  skin.onBeforeCompile=shader=>{
-   shader.vertexShader='attribute vec3 scalp, cheek; varying vec3 vScalp, vCheek;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vScalp=scalp; vCheek=cheek;')
+   shader.vertexShader='attribute vec3 scalp, cheek; attribute vec4 feature; varying vec4 vFeature; varying float speech; varying vec3 vScalp, vCheek;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vScalp=scalp; vCheek=cheek; vFeature=feature; speech=morphTargetInfluences[1];')
    shader.uniforms.rearMap={value:rear}
-   shader.fragmentShader='uniform sampler2D rearMap; varying vec3 vScalp, vCheek;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   shader.fragmentShader='uniform sampler2D rearMap; varying vec4 vFeature; varying float speech; varying vec3 vScalp, vCheek;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
     vec4 front=texture2D(map,vMapUv);
     vec4 side=texture2D(rearMap,vScalp.xy);
     vec4 temple=texture2D(map,vCheek.xy);
+    // Separate the lips at the measured smile line while speaking.
+    float inside=1.-smoothstep(.55,1.,abs(vFeature.z));
+    float jaw=inside*(1.-smoothstep(.13,.46,abs(vFeature.w-.16)+.26*(1.-speech)));
+    front.rgb=mix(front.rgb,vec3(.039,.008,.006),jaw*speech*.86);
+    float glint=1.-smoothstep(.035,.18,length(vFeature.xy+vec2(.31,-.23)));
+    front.rgb+=vec3(.34,.32,.28)*glint;
     diffuseColor*=mix(mix(front,temple,vCheek.z),side,vScalp.z);
    `)
  }
@@ -54,7 +60,7 @@ function makeGeometry(id,points){
  const [tileX,tileY]=[(id%3)*512,Math.floor(id/3)*512]
  const base=crown[id],profile=outlines[id],first=profile[0][0],last=profile.at(-1)[0]
  const unit=[.000829,.000812,.000827,.000815,.000856,.000829][id]
- const xyz=[],uv=[],rgb=[],idx=[],scalp=[],cheek=[],blink=[],talk=[],brow=[]
+ const feature=[],xyz=[],uv=[],rgb=[],idx=[],scalp=[],cheek=[],blink=[],talk=[],brow=[]
  const rearCenter=[255,253,254,262,259,254][id]
  const eyes=[33,263].map((p,i)=>{
    const q=points[i?362:133]
@@ -69,11 +75,16 @@ function makeGeometry(id,points){
    cheek.push((tileX+tx)/1536,1-(tileY+ty)/1024,weight)
    rgb.push(light,light,light)
    const [ex,ey]=eyes[+(x>base)]
+   const iris=points[x>base?473:468]
+   const mx=(x-points[13][0])/((points[291][0]-points[61][0])*.48)
+   const my=(y-lip-(points[x>base?291:61][1]-lip)*mx*mx)/14
+   feature.push((x-iris[0])/11,(y-iris[1])/11,mx,my)
+   if(face<.5){feature[feature.length-3]=30;feature[feature.length-1]=30}
    const closing=face*bell(x-ex,0,31,1)*(1-step(9,28,abs(y-ey)))
    blink.push(0,(y-ey-1)*closing*unit*.96,.0008*closing)
    const round=face*bell(x-base,y-lip,77,52)
    const open=step(lip-10,lip+16,y)*face*bell(x-base,y-lip,78,105)
-   talk.push((base-x)*unit*.18*round,-.009*open-.003*round,.004*round-.005*open)
+   talk.push((base-x)*unit*.18*round,-.014*open-.002*round,.004*round-.005*open)
    const up=bell(x-ex,y-ey+30,42,18)*face
    brow.push(0,.006*up,.001*up)
  }
@@ -152,11 +163,45 @@ function makeGeometry(id,points){
    }
  }
  const g=new T.BufferGeometry()
- for(const [name,data,size] of [['position',xyz,3],['uv',uv,2],['scalp',scalp,3],['cheek',cheek,3],['color',rgb,3]])g.setAttribute(name,new T.Float32BufferAttribute(data,size))
+ for(const [name,data,size] of [['feature',feature,4],['position',xyz,3],['uv',uv,2],['scalp',scalp,3],['cheek',cheek,3],['color',rgb,3]])g.setAttribute(name,new T.Float32BufferAttribute(data,size))
  g.setIndex(idx);g.computeVertexNormals()
  g.morphTargetsRelative=true
  g.morphAttributes.position=[blink,talk,brow].map(list=>new T.Float32BufferAttribute(list,3))
  return g
+}
+// Tapered wisps follow the crown and hairline, with a tighter curl on
+// the third cut. Sample the colour of the underlying portrait at the root.
+function hairline(surface,id){
+ const xyz=[],uv=[],idx=[],{position:p,normal:n,uv:st}=surface.attributes
+ let seed=id+32
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ for(let i=0;i<1650;i++){
+   const j=2+Math.floor(random()*[13,10,23,11,11,14][id])
+   const k=113*j+Math.floor(random()*112)
+   const root=new T.Vector3().fromBufferAttribute(p,k)
+   const normal=new T.Vector3().fromBufferAttribute(n,k)
+   if(root.z<-.06||normal.y<-.3)continue
+   const dir=new T.Vector3(id===5?-.8:.73,.48,random()-.6)
+   dir.addScaledVector(normal,-dir.dot(normal)).normalize()
+   const width=normal.clone().cross(dir).normalize()
+   const u=st.getX(k),v=st.getY(k),start=xyz.length/3
+   const length=(id===2?.025:.014)*(.36+random())
+   for(let h=0;h<=4;h++){
+     const a=h/4
+     const point=root.clone().addScaledVector(normal,length*(.54*sin(2.58*a)-.09))
+       .addScaledVector(dir,length*a).addScaledVector(width,id===2?.008*sin(a*5):0)
+     for(let s of [-1,1]){
+       xyz.push(...point.clone().addScaledVector(width,s*.00145*(1-a)).toArray())
+       uv.push(u,v)
+     }
+     if(h){const b=start+h*2;idx.push(b-2,b-1,b,b,b-1,b+1)}
+   }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ g.setIndex(idx);g.computeVertexNormals()
+ return new T.Mesh(g,new T.MeshStandardMaterial({map:atlas,roughness:.79,side:T.DoubleSide}))
 }
 export function sculptedHead(body,id){
  const head=new T.Bone()
@@ -170,6 +215,8 @@ export function sculptedHead(body,id){
  face.name='portrait'
  face.castShadow=face.receiveShadow=true
  head.add(face)
+ const locks=(locksCache[id]??=hairline(face.geometry,id)).clone()
+ locks.position.copy(face.position);head.add(locks)
  const eyes=new T.Group(),mouth=new T.Group(),brows=new T.Group()
  head.add(eyes,mouth,brows)
  let hat

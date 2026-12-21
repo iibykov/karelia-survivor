@@ -58,7 +58,7 @@ function section(parent,key,build,bend){
        g.setAttribute('color',new T.BufferAttribute(rgb,3))
      }
      if(uv)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-     if(material===solid)g.deleteAttribute('uv')
+     if(material===solid)g.setAttribute('uv',new T.BufferAttribute(new Float32Array(n*2),2))
      groups.get(material).push(g)
    }
    function oval(x,y,z,w,h,d,color,angle=0){
@@ -118,11 +118,39 @@ function section(parent,key,build,bend){
      part(g,null,skin)
    }
    build({loft,oval,pipe,finger})
-   shapes.set(key,[...groups].map(([material,parts])=>[material,mergeGeometries(parts)]))
+   shapes.set(key,[...groups].map(([material,parts])=>{
+     const g=mergeGeometries(parts)
+     if(material===skin&&bend?.region==='arm'){
+       // Uncurl the four fingertips along their centre lines. Keep their
+       // thickness and the palm fixed, including in the closed rod grip.
+       const pos=g.attributes.position
+       const open=new Float32Array(pos.count*3)
+       const digits=parts.slice(-5,-1)
+       let start=pos.count-parts.slice(-5).reduce((sum,p)=>sum+p.attributes.position.count,0)
+       digits.forEach((finger,i)=>{
+         const path=finger.parameters.path
+         for(let j=0;j<=14;j++){
+           const p=path.getPointAt(j/14),base=path.getPointAt(0)
+           const k=step(.16,1,j/14)
+           for(let b=0;b<=10;b++){
+             const index=3*(start+j*11+b)
+             open[index]=(base.x*.16-p.x)*k
+             open[index+1]=-.047*k
+             open[index+2]=(1.5-i)*.008*k
+           }
+         }
+         start+=finger.attributes.position.count
+       })
+       g.morphTargetsRelative=true
+       g.morphAttributes.position=[new T.BufferAttribute(open,3)]
+     }
+     return [material,g]
+   }))
  }
  for(const [mat,g] of shapes.get(key)){
-   const flex=bend&&mat!==solid&&(bend.region!=='neck'||mat===skin||mat===vestFabric)
+   const flex=bend&&(mat!==solid||bend.region==='boot')&&(bend.region!=='neck'||mat===skin||mat===vestFabric)
    const mesh=flex?new T.SkinnedMesh(g,mat):new T.Mesh(g,mat)
+   if(g.morphAttributes.position)mesh.name='grip'
    mesh.castShadow=mesh.receiveShadow=true
    parent.add(mesh)
    if(flex){
@@ -132,7 +160,10 @@ function section(parent,key,build,bend){
        const position=g.attributes.position,indices=[],weights=[]
        for(let i=0;i<position.count;i++){
          const y=position.getY(i)
-         const t=bend.region==='neck'?step(1.508,1.602,y):step(-.068,.068,y)
+         // Hold the waistband on the pelvis as the knee comes up.
+         const t=bend.region==='hip'?step(-.185,-.036,y):
+           bend.region==='boot'?step(.013,.161,y):
+           bend.region==='neck'?step(1.508,1.602,y):step(-.068,.068,y)
          indices.push(0,1,0,0);weights.push(1-t,t,0,0)
        }
        g.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4))
@@ -178,8 +209,8 @@ function torso(parts,id,swim){
    const tendon=cos(7*v.a-9*v.y)
    const f=step(0,.134,v.y)
    const k=step(0,.03,v.y)
-   v.x*=radius*(1+.024*tendon*k)
-   v.z=v.z*radius+f*.024+.002*tendon*k
+   v.x*=radius*(1+.024*tendon*k)*(1-.19*step(.044,.145,v.y))
+   v.z=v.z*radius*(1-.18*step(.04,.137,v.y))+.002*tendon*k
    v.y+=mix(seam(v.c),1.479,f)
    const jaw=step(1.463,1.528,v.y)*step(-.35,.72,v.c)
    v.k*=(1+.14*tendon)*(.91-.56*jaw)
@@ -214,6 +245,11 @@ function torso(parts,id,swim){
    v.x+=fold*v.s;v.z+=fold*v.c
    v.y+=.007*sin(v.a*4+t*4+id)*slack-.048*front**1.56*step(.855,1,t)
    v.k*=(1+fold*13)*(1-.24*step(.81,.985,t)*front)*(1-.23*step(.78,.97,abs(v.s))*step(.45,.7,t))
+   if(!swim){
+     const hem=1-step(.045,.275,t)
+     v.x*=1+.046*hem;v.z*=1+.122*hem
+     v.y-=.021*hem
+   }
    if(swim){
      v.x*=1-.14*(1-step(.02,.24,t));v.z*=1-.16*(1-step(.02,.24,t))
      return new T.Color(tee)
@@ -362,6 +398,8 @@ function leg({loft},id,s,swim){
    [.064,r*.731,.082,-.006,.72],[.096,0,0]],fabric,v=>{
      const f=.004*sin(6*v.a-20*v.y)+.002*sin(11*v.a+21*v.y)
      v.x+=v.s*f;v.z+=v.c*f;v.k*=(1+f*15)*(1-.22*max(0,-v.s*s))
+     const belt=step(-.116,-.036,v.y)
+     v.x*=1-.077*belt;v.z*=1-.14*belt
      return twill(v,pants[id])
    })
  loft([[-.29,.012,.064,0,.68,s*r*.84],[-.276,.019,.079,0,.95,s*r*.858],
@@ -377,6 +415,9 @@ function shin({loft,oval},id,swim){
  }
  loft([[-.204,.056,.067],[-.121,.068,.081,-.009],[-.086,.072,.088,-.005],
     [-.064,.065,.076,0,.87],[-.046,.072,.078],[.017,.066,.075],[.061,.048,.052]],fabric,v=>twill(v,pants[id]))
+}
+function boot({loft,pipe},id){
+ const shade=[0x41493a,0x28362e,0x4d5642,0x34483e,0x252f30,0x38483a][id]
  loft([[-.454,.061,.137,.057,.7],[-.449,.067,.142,.058,.9],[-.434,.068,.144,.059],
    [-.427,.068,.145,.059],[-.425,.065,.139,.058],[-.408,.065,.139,.058],
    [-.389,.062,.131,.054],[-.372,.06,.1,.036],[-.348,.058,.075,.011],
@@ -384,18 +425,27 @@ function shin({loft,oval},id,swim){
    [-.203,.071,.085,-.009],[-.143,.077,.089,-.007],[-.119,.08,.094,-.004],
    [-.115,.083,.096,-.004],[-.095,.084,.096,-.004],[-.091,.081,.094,-.004],
    [-.091,.062,.074,-.004]],solid,v=>{
-     v.x*=1+.09*v.c
+     v.x*=1+.068*step(-.32,-.13,v.y)
+     v.y+=.365
+     v.x*=1+.11*v.c
+     const fold=.0038*sin(5*v.a+v.y*53)*step(.014,.075,v.y)
+     v.x+=fold*v.s;v.z+=fold*v.c
+     v.k*=.83+fold*28+.18*sin(2*v.a)+.21*step(.14,.28,v.y)
      if(v.j<2)v.y+=.003*cos(v.a*20)
-     return new T.Color(v.j<4?0x182221:v.j>14?0x53604c:rubber)
+     return new T.Color(v.j<4?0x182221:v.j>14?0x68725d:shade)
    },40)
+ for(const s of [-1,1]){
+   pipe([[s*.06,.042,0],[s*.066,.112,-.006],[s*.073,.184,-.007],[s*.081,.25,-.004]],.0025,0x263128)
+ }
+ for(let i=0;i<3;i++)pipe([[-.059,-.046+i*.007,.112],[-.04,-.028+i*.006,.151],[0,-.019+i*.006,.163],[.04,-.028+i*.006,.151],[.059,-.046+i*.007,.112]],.0024,0x192323)
 }
 export function outdoorActor(parent,id,swim=false){
  const [height,shoulder,,,hip,depth]=builds[id]
- const root=joint(parent),body=joint(root),spine=joint(body,0,.948)
+ const root=joint(parent),body=joint(root,0,0,0,true),spine=joint(body,0,.948)
  const chest=joint(spine,0,-.948,0,true)
  const face=sculptedHead(chest,id)
  root.scale.setScalar(height*(swim?.91:1))
- const feet=[],hands=[],elbows=[],knees=[]
+ const feet=[],hands=[],elbows=[],knees=[],ankles=[]
  const key=id+(swim?'water':'trail')
  section(chest,key,p=>torso(p,id,swim),{region:'neck',other:face.head})
  section(body,key+'waist',({loft})=>{
@@ -406,15 +456,20 @@ export function outdoorActor(parent,id,swim=false){
  for(const s of [-1,1]){
    const arm=joint(chest,s*shoulder,1.401,-.009,true)
    const elbow=joint(arm,0,-.313,0,true)
-   const legRoot=joint(body,s*hip*.499,.889)
-   const knee=joint(legRoot,0,-.435)
+   const legRoot=joint(body,s*hip*.499,.889,0,true)
+   const knee=joint(legRoot,0,-.435,0,true)
+   if(!swim){
+     const ankle=joint(knee,0,-.365,0,true)
+     ankles.push(ankle)
+     section(ankle,key+'boot',p=>boot(p,id),{region:'boot',other:knee})
+   }
    hands.push(arm);elbows.push(elbow);feet.push(legRoot);knees.push(knee)
    section(arm,key+'arm'+s,p=>armParts(p,id,s,swim))
    section(elbow,key+'forearm'+s,p=>forearm(p,id,s,swim),{region:'arm',other:arm})
-   section(legRoot,key+'leg'+s,p=>leg(p,id,s,swim))
+   section(legRoot,key+'leg'+s,p=>leg(p,id,s,swim),swim?null:{region:'hip',other:body})
    section(knee,key+'shin',p=>shin(p,id,swim))
  }
- root.userData={feet,hands,elbows,body,spine,knees,...face,id}
+ root.userData={feet,hands,elbows,body,spine,knees,ankles,...face,id}
  if(!swim)return root
  body.position.y=-1.05
  return {id,root,...face,arms:hands.map((arm,i)=>({arm,elbow:elbows[i]})),legs:feet.map((hip,i)=>({hip,knee:knees[i]}))}

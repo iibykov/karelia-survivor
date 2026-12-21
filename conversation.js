@@ -1,3 +1,4 @@
+import {speakPose} from './motion.js'
 import {expression,illustrated} from './likeness.js'
 import * as T from 'three'
 import {makeActor} from './actors.js'
@@ -16,7 +17,7 @@ export function conversation(renderer){
    actor=cast[id]??=makeActor(scene,id)
    actor.visible=true
    actor.scale.setScalar(1)
-   actor.rotation.y=.27
+   actor.rotation.y=illustrated?.155:.27
    elapsed=0;span=Math.max(2,line.length*.052)
    angle=[.09,.025,-.054,-.032,.04,.055][id]
  }
@@ -36,17 +37,7 @@ export function conversation(renderer){
      hands[1].rotation.set(-.42-[1.4,.86,1.1,1.37,.59,.9][id]*Math.max(0,Math.sin(t*2.4))*Math.min(1,speak*3+.4),0,.12+.16*speak)
      hands[0].rotation.set(-.55+.18*nod,0,-.17)
    }else{
-     const {elbows,spine}=actor.userData
-     const lift=Math.max(0,sin(t*2.35))*Math.min(1,Math.max(.18,span-t))
-     const emphasis=[1,.72,.92,.84,.54,.79][id]*lift
-     body.rotation.z=0
-     spine.rotation.set(.032+.027*nod,.048*sin(t*1.35+id),.022*nod)
-     spine.position.y=.948+.004*sin(t*1.83)
-     head.rotation.z-=spine.rotation.z*.5
-     hands[1].rotation.set(-.08-.52*emphasis,0,.114+.03*emphasis)
-     hands[0].rotation.set(.057+.06*nod,0,-.087)
-     elbows[1].rotation.set(-.31-1.31*emphasis,-.55*emphasis,-.088-.58*emphasis)
-     elbows[0].rotation.set(-.37+.1*nod,0,.07)
+     speakPose(actor.userData,t,span,speak)
    }
    const w=innerWidth,h=innerHeight,rect=document.getElementById('panel').getBoundingClientRect()
    const stacked=matchMedia('(max-width:740px) and (orientation:portrait)').matches
@@ -54,7 +45,7 @@ export function conversation(renderer){
    const size=Math.max(1,stacked?rect.top:Math.min(h,rect.left*1.26))
    lens.aspect=w/h
    lens.fov=illustrated?17:27
-   lens.position.set(0,1.64,(illustrated?3.17:3.05)*h/size);lens.lookAt(0,illustrated?1.42:1.335,0)
+   lens.position.set(0,1.64,(illustrated?3.69:3.05)*h/size);lens.lookAt(0,illustrated?1.36:1.335,0)
    lens.updateProjectionMatrix()
    lens.projectionMatrix.elements[8]=1-2*x/w
    lens.projectionMatrix.elements[9]=2*y/h-1

@@ -205,7 +205,11 @@ function testFishing(){
  if(!m.underwaterActive||!read('dive',false))throw Error('camera')
  drawUnder(renderer,m,camera.aspect)
  const pike=m.school.find(f=>f.pike)
- m.strike(pike);angling.press();angling.release();m.nextJump=0;step()
+ m.strike(pike)
+ for(const age of [0,.067,.25]){
+   m.timer=age;drawUnder(renderer,m,camera.aspect)
+ }
+ angling.press();angling.release();m.nextJump=0;step()
  if(!m.jump||m.underwaterActive)throw Error('jump')
  stepScene()
  m.phase='net';m.fishSide=0;angling.press();step()
@@ -329,10 +333,43 @@ function testWild(){
    stepScene();updateHud()
    if(mode==='play')interact()
  }
+ const beforePreview=JSON.stringify(localStorage)
+ for(const id of [6,7,8]){
+   detail(id)
+   check(mode==='detail','inspection')
+   if(id===6){
+     let paws=0
+     dog.traverse(o=>{if(o.name==='paw')paws++})
+     check(paws===4,'dog limbs')
+     label('Позвать')
+   }
+   for(const time of [1,3.8,4.1,5.7]){
+     if(id>6)label('Приманка')
+     detailTime=time;showDetail()
+   }
+   label('Ближе');showDetail()
+ }
+ label('Назад')
+ check(JSON.stringify(localStorage)===beforePreview,'inspection changed a save')
+ for(const pike of [false,true]){
+   const f=fishModel(pike),g=f.geometry
+   check(f.material.map.image.naturalWidth===1536,'missing scales')
+   check(g.morphAttributes.position.length===4,'fish motion')
+   for(const attr of [...Object.values(g.attributes),...g.morphAttributes.position]){
+     check(attr.array.every(Number.isFinite),'broken fin')
+   }
+ }
  if(illustrated){
    const geometries=new Set()
    for(const person of crew){
      const {head,elbows,hands,spine,tool}=person.m.userData
+     const rig=person.m.userData
+     check(rig.ankles?.length===2,'ankle hierarchy')
+     for(let frame=0;frame<24;frame++){
+       pose(rig,frame/12,frame*Math.PI/12,1)
+       person.m.updateMatrixWorld(true)
+       for(const bone of [...rig.ankles,...elbows])check(bone.matrixWorld.elements.every(Number.isFinite),'walking transform')
+     }
      check(elbows.length===2&&elbows.every((bone,i)=>bone.parent===hands[i]),'elbow hierarchy')
      check(tool.parent===elbows[1]&&head.parent.parent===spine,'equipment and neck attachment')
      let neck=false,arms=0
@@ -461,7 +498,7 @@ function testWild(){
 
 async function main(){
  const source=fs.readFileSync('game.js','utf8')+'\nwindow.playWeek='+playWeek.toString()+'\nwindow.testTour='+testTour.toString()+'\nwindow.testFishing='+testFishing.toString()+'\nwindow.testOlympiad='+testOlympiad.toString()+'\nwindow.testWild='+testWild.toString()
- const js=require('esbuild').buildSync({define:require('./local-art.cjs'),stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
+ const js=require('esbuild').buildSync({loader:{'.png':'dataurl'},define:require('./local-art.cjs'),stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
  const html=fs.readFileSync('index.html','utf8').replace('/*BUNDLE*/',()=>js.replace(/<\/script/gi,'<\\/script'))
  const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
    headless:true,args:['--enable-unsafe-swiftshader','--mute-audio']})

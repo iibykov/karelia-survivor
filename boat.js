@@ -1,3 +1,6 @@
+import {fingers} from './motion.js'
+import {lureModel} from './tackle.js'
+import {animateFish} from './fish.js'
 import {fishModel,fishLength} from './underwater.js'
 import * as T from 'three'
 const {sin,cos,PI,max,min,abs}=Math
@@ -46,9 +49,7 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
    }
    return {base,crank,parts,line:strand(17,0xfffcdb,.62)}
  })
- const lure=group(gear)
- blob(0,0,0,.045,.086,.02,0xffc448);blob(0,-.09,0,.035,.038,.03,0xe54412)
- flush(lure)
+ const {root:lure,update:placeLure}=lureModel(gear)
  const nets=group(gear)
  bar([0,.85,-1.7],[0,.03,0],.024,0xb2ac9c)
  for(let j=0;j<16;j++){
@@ -145,15 +146,19 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
        feet[k].rotation.x=-1.52;knees[k].rotation.x=1.38+sin(2*t+k)*.22
      }
      if(idle){line(start,start,0);continue}
-     const bend=i?min(1,c.pose):hooked?m.tension:m.phase==='bite'?.54+.32*sin(29*t):charge?-.31*m.power:flight?.63*max(0,1-m.timer*4):.07
+     const bend=i?min(1,c.pose):hooked?m.tension:m.phase==='bite'?.32+.69*Math.exp(-2*m.timer)*(.78+.46*sin(31*m.timer)):charge?-.31*m.power:flight?.63*max(0,1-m.timer*4):.07
      const tilt=.18+cast*1.73+bend*.67+(i===0&&m.lift?.45:0)+.028*sin(3*t+i)
      hands[1].rotation.x=-1.22-tilt*.53
      hands[0].rotation.x=-1.18-tilt*.52+.135*sin(crank.rotation.x)
      hands[0].rotation.z=.62;hands[1].rotation.z=-.29
      const elbows=person.userData.elbows
      if(elbows){
+       person.userData.spine.rotation.y=-.12+.14*cast
+       person.userData.head.rotation.y=.12
        hands[1].rotation.z=-.064;hands[0].rotation.z=.15
        for(let j=0;j<2;j++){
+         fingers(person.userData,j,0)
+         hands[j].rotation.y=0
          hands[j].rotation.x+=.43
          elbows[j].rotation.set(-.82-.21*cast,j?-.22:.38,j?-.18:.32)
        }
@@ -185,7 +190,7 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
      }
    }
    lure.visible=!m.motor&&!hooked&&(flight||m.dist===0)
-   lure.position.copy(dest);lure.rotation.y=7*t
+   if(lure.visible)placeLure(m,dest,7*t,true)
    const fwd=forward(phi-m.aim)
    nets.visible=m.phase==='net';nets.position.copy(origin).addScaledVector(fwd,2.32);nets.position.y=.068;nets.rotation.y=phi-m.aim
    fishes.forEach((fish,i)=>{
@@ -193,7 +198,7 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
      if(!fish.visible)return
      fish.position.copy(dest);fish.position.y=.055+.085*sin(10*t)+m.jump*.82
      fish.rotation.set(.16*cos(8*t),yaw+PI/2+.24*sin(t*14),m.jump*1.08+.22*cos(t*12),'YXZ')
-     fish.children[1].rotation.y=.63*sin(t*21)
+     animateFish(fish,t*21,1.38,.26+m.jump*.63)
      fish.scale.setScalar(1.33*fishLength(m.hooked))
    })
    rings.forEach((ring,i)=>{
