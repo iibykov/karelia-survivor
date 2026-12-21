@@ -168,3 +168,42 @@ for(let i=0;i<80&&hunt.phase==='retrieve';i++)hunt.tick(.02,true)
 assert.equal(hunt.phase,'bite')
 assert.equal(hunt.hooked,hunter.catch)
 console.log('Fish: active pursuit, hit, leader, jump, loss price and landing OK')
+
+function onWater(slot=0,arc=1,rate=1){
+ const log=fishingBook(5)
+ Object.assign(log,{slot,arc,rate})
+ const m=new Spin(log,5,()=>.999)
+ m.school=[];m.press()
+ for(let n=0;n<40;n++)m.tick(.02,true)
+ assert(m.flex<-.12)
+ m.release()
+ for(let n=0;n<80;n++)m.tick(.02)
+ assert.equal(m.phase,'retrieve')
+ assert(m.out>=m.dist&&Number.isFinite(m.belly))
+ return m
+}
+const low=onWater(0,0),high=onWater(0,2)
+assert(low.distance<high.distance&&low.duration<high.duration&&low.drift<high.drift)
+const slow=onWater(0,1,0),quick=onWater(0,1,2)
+for(let i=0;i<60;i++){slow.tick(.02,true);quick.tick(.02,true)}
+assert(slow.dist>quick.dist&&quick.rotor>slow.rotor&&slow.depth>quick.depth)
+const turns=[]
+for(let j=0;j<4;j++){
+ const m=onWater(j)
+ for(let i=0;i<36;i++)m.tick(.02,true)
+ turns.push(m.spin)
+ const before=m.depth
+ for(let i=0;i<18;i++)m.tick(.02,true,0,true)
+ assert(m.depth<before||m.depth===.05)
+}
+assert.equal(new Set(turns).size,4)
+function dragTest(brake){
+ const m=onWater()
+ m.log.brake=brake
+ m.strike({pike:false,catch:{name:'Окунь',grams:880}});m.press()
+ for(let i=0;i<16;i++)m.tick(.02,true)
+ return m
+}
+const released=dragTest(.32),tight=dragTest(.94)
+assert(released.spool<tight.spool&&released.dist>tight.dist&&released.tension<tight.tension)
+console.log('Reel: trajectory, load, payout, pace, four lures and drag OK')

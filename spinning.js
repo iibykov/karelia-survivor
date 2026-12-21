@@ -1,3 +1,4 @@
+import {arcs,rates,lineStep,setup,retrieve} from './mechanics.js'
 import {depthAt,habitat,spawnFish,swim,snagType} from './lake.js'
 import {seating,neighbour,lineFrom,contact} from './casting.js'
 // Fishing distances in metres, time in seconds. Bathymetry is illustrative.
@@ -25,6 +26,7 @@ export function rigName(L){
  return lures[L.slot].name+(L.slot<2?' · '+colours[L.paint??L.slot][0]:'')
 }
 export function prepare(L){
+ L.arc??=1;L.rate??=1
  L.paint??=L.slot===1?1:0;L.gauge??=1;L.leader??=0;L.mates??=[]
  L.position??={x:0,y:0};L.anchored??=true
  for(const row of L.board){row.cost??=0;row.lost??=0}
@@ -57,6 +59,7 @@ export class Spin {
    this.log.tangles??=0;this.log.freed??=0
    this.targetRange=23;this.updateLines()
    this.phase='ready';this.tension=0;this.message='';this.bend=0
+   setup(this)
    this.school=spawnFish(this.site,r,catchSize)
  }
  get strength(){return this.rod.line*lines[this.log.gauge][1]}
@@ -69,7 +72,7 @@ export class Spin {
    return {x:this.boat.x+seat.x+d*sin(a),y:this.boat.y+seat.y+d*cos(a)}
  }
  soundDepth(d){
-   const p=this.point(d,this.aim+this.wind*.015*d/25)
+   const p=this.point(d,this.aim+this.wind*this.arc.wind*.015*d/25)
    return depthAt(this.site,p.x,p.y)
  }
  anchor(down){
@@ -107,11 +110,11 @@ export class Spin {
    x-=this.station[0].x;y-=this.station[0].y
    if(y<1)return
    this.targetRange=clamp(hypot(x,y),this.distanceAt(0),this.distanceAt(1))
-   this.aim=clamp(Math.atan2(x,y)-this.wind*.015*this.targetRange/25,-.94,.94)
+   this.aim=clamp(Math.atan2(x,y)-this.wind*this.arc.wind*.015*this.targetRange/25,-.94,.94)
    this.message=''
  }
  forecast(length=this.phase==='charge'?this.range:this.targetRange){
-   const angle=this.aim+this.wind*.015*length/25
+   const angle=this.aim+this.wind*this.arc.wind*.015*length/25
    const player=lineFrom(this.station[0],angle,length)
    let hazard=null
    for(let i=1;i<this.lines.length;i++){
@@ -144,12 +147,13 @@ export class Spin {
  get rod(){return rigs[this.log.rig]}
  get bottom(){const p=this.point();return depthAt(this.site,p.x,p.y)}
  get bearing(){return this.aim+this.drift}
+ get arc(){return arcs[this.log.arc]}
  get wind(){return this.water.wind*(this.log.rain?1.65:1)}
- get drift(){return this.wind*.015*(this.dist/25)}
+ get drift(){return this.wind*this.arc.wind*.015*(this.dist/25)}
  get range(){return this.distanceAt(this.power)}
  distanceAt(power){
    const v=8.5+power*10.4+(this.rod.length-2)*2
-   return v*v/9.81*(.81+this.bait.g*.009)
+   return this.arc.range*v*v/9.81*(.81+this.bait.g*.009)
  }
  say(msg,duration=2.3){this.message=msg;this.expires=this.elapsed+duration}
  ready(msg){
@@ -202,8 +206,8 @@ export class Spin {
  }
  release(){
    if(this.phase!=='charge')return
-   this.checked=new Set();this.braked=false;this.distance=this.range;this.phase='flight';this.timer=0
-   this.duration=.54+this.distance*.018;this.log.casts++;this.air=1.6
+   setup(this);this.checked=new Set();this.braked=false;this.distance=this.range;this.phase='flight';this.timer=0
+   this.duration=this.arc.hang*(.54+this.distance*.018);this.log.casts++;this.air=1.6
  }
  strike(f){
    this.phase='bite';this.timer=0;f.cool=12
@@ -214,10 +218,8 @@ export class Spin {
    this.sail(dt,this.motor?side:0,this.motor?gas:0)
    if(this.motor)side=0
    this.jump=0
-   if(['retrieve','fight'].includes(this.phase)){
-     this.spin+=dt*(this.phase==='retrieve'?this.speed*14:8)
-     if(hold)this.crank+=dt*10
-   }
+   lineStep(this,dt,hold,lift)
+   if(this.phase==='fight')this.spin+=dt*8
    swim(this,dt)
    if(this.elapsed>this.expires)this.message=''
    const L=this.log,b=this.bait,R=this.rod
@@ -245,7 +247,7 @@ export class Spin {
    }else if(this.phase==='flight'){
      const k=min(1,this.timer/this.duration)
      this.dist=this.braked?min(this.distance,this.dist+dt*6):k*this.distance
-     this.air=1.6*(1-k)+this.distance*.52*k*(1-k)
+     this.air=1.6*(1-k)+this.distance*this.arc.height*k*(1-k)
      if(k===1){
        this.dist=this.distance;this.phase='retrieve';this.timer=0;this.bottomTime=0;this.speed=0
        this.checkLines(true)
@@ -264,10 +266,8 @@ export class Spin {
    }else if(this.phase==='retrieve'){
      this.checkLines(false)
      if(this.phase==='tangle')return
-     this.speed+=((hold?R.reel:0)-this.speed)*min(1,dt*6.2)
-     this.dist-=this.speed*dt
+     retrieve(this,dt,hold,lift)
      if(this.dist<=1.8){this.ready('Пусто. Смени направление или глубину.');return}
-     this.depth=clamp(this.depth+dt*(b.sink-b.rise*this.speed-(lift?1.3:0)),.05,this.bottom)
      const obstacle=snagType(this.site,this.point(),this.depth)
      this.bottomTime=obstacle&&hold?this.bottomTime+dt:0
      const wait=obstacle==='коряга'?.095:obstacle==='трава'?.62:this.site===2?2.8:1.32
@@ -291,17 +291,18 @@ export class Spin {
        if(age>=.82)this.nextJump=this.timer+4+this.r()*3
      }
      const drive=(.25+strong*.31+this.run*1.43+this.jump*.56)*3.25/this.strength
-     const pull=hold?1:0
+     const pull=hold?rates[L.rate]:0
      this.fishSide=clamp(this.fishSide+dt*(sin(this.timer*1.67)*.79+side*1.55-this.fishSide*.54),-1,1)
      const drag=L.brake
-     const force=drive*.49+pull*(.33+.46*drag)+(lift?.24:0)+Math.abs(this.fishSide)*.14
+     const force=drive*.49+pull*(.33+.46*drag)+(lift?.115:0)+.064*this.pumping+Math.abs(this.fishSide)*.14
      const slip=max(0,force-drag*1.29)
+     this.slip+=(slip*2.75-this.slip)*min(1,dt*14)
      this.tension+=dt*4.2*(max(0,force-slip*.43)-this.tension)
-     const speed=pull*R.reel*(1.17-.23*strong*this.stamina)+ (lift?.41:0)
-     this.dist=min(65,this.dist+dt*(slip*2.75-speed+.74*this.run))
+     const speed=pull*R.reel*(1.17-.23*strong*this.stamina)+.62*max(0,this.pumping)+(!hold?.29*min(0,this.pumping):0)
+     this.dist=min(65,this.dist+dt*(this.slip-speed+.74*this.run))
      this.stamina=max(.22,this.stamina-dt*(.048+.025*pull)/(1+strong*.42))
      this.depth=this.jump>0?-.74*this.jump:min(this.bottom-.1,this.dist*.086,.78)
-     this.idle=hold||lift?0:this.idle+dt
+     this.idle=hold||this.pumping>.15?0:this.idle+dt
      this.slack=this.tension<.19||this.idle>2.1?this.slack+dt:0
      this.stress=this.tension>1?this.stress+dt:max(0,this.stress-dt*1.6)
      if(this.stress>(this.easy?1.26:.45))this.lost('Перетянул. Обрыв! Ослабь фрикцион.')

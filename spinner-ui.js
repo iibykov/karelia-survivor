@@ -1,4 +1,5 @@
 
+import {hints,rates} from './mechanics.js'
 import {lures,rigs,waters,prepare,rigName,lines,colours,prices,Spin,scoreFish,fishingBook} from './spinning.js'
 import {seating} from './casting.js'
 import {depthAt,habitat,timber} from './lake.js'
@@ -43,6 +44,7 @@ export function fishingUI(api){
  <div id="castText"><strong id="stageLabel"></strong><small id="instruction"></small></div>
  <div id="lineBar"><i></i><b></b></div>
  <div id="rodKeys"><button id="boxBtn"></button><button id="turnL">◀</button><button id="windUp"></button><button id="turnR">▶</button><button id="raise">↑ Подъём</button></div>
+ <div id="gearRow"><button id="arc"></button><button id="pace"></button><span id="lineOut"></span></div>
  <label id="dragLabel">Фрикцион <input type="range" min="32" max="96" step="4" id="clutch"><span id="brake"></span></label>
  </section>`
  document.body.append(ui)
@@ -142,6 +144,13 @@ export function fishingUI(api){
    save();clear();round=null;ui.hidden=true;until=0;close()
  }
  el('leaveRod').onclick=quit
+ el('pace').onclick=()=>{round.log.rate=(round.log.rate+1)%3;draw()}
+ el('arc').onclick=()=>{
+   if(round.phase!=='ready')return
+   round.log.arc=(round.log.arc+1)%3
+   round.targetRange=Math.max(round.distanceAt(0),Math.min(round.distanceAt(1),round.targetRange))
+   draw()
+ }
  el('clutch').oninput=e=>{if(round)round.log.brake=+e.target.value/100}
  el('boxBtn').onpointerdown=e=>{
    if(round?.motor){e.currentTarget.setPointerCapture(e.pointerId);reverse=true}
@@ -274,7 +283,9 @@ export function fishingUI(api){
    const dir=side+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
    const up=!!(lift||keys.KeyW||keys.ArrowUp)
    m.lift=!m.motor&&up
+   const clicks=Math.floor(m.spool*2)
    m.tick(dt,held,Math.sign(dir),m.lift,Number(up)-Number(!!(reverse||keys.KeyS||keys.ArrowDown)))
+   if(m.phase==='fight'&&m.slip>.18&&clicks!==Math.floor(m.spool*2))tone(1380,.023,.023,520)
    if(Math.floor(m.crank/1.6)!==Math.floor(crank/1.6))tone(1070,.022,.011,490,0,'triangle')
    if(!leaping&&m.jump>0)tone(116,.3,.095,52)
    if(m.companion){
@@ -330,7 +341,7 @@ export function fishingUI(api){
    }
    el('depth').hidden=show||m.motor;el('sector').hidden=!show
    if(show){
-     const key=[p,m.aim,m.power,m.targetRange,m.log.bow,Math.floor(m.elapsed*12)].join('/')
+     const key=[p,m.log.arc,m.aim,m.power,m.targetRange,m.log.bow,Math.floor(m.elapsed*12)].join('/')
      if(chart.dataset.frame!==key){plan(m);chart.dataset.frame=key}
    }
    const k=m.knot,sideHint=k?.away===1?'вправо ▶':'влево ◀'
@@ -339,17 +350,22 @@ export function fishingUI(api){
      charge:['Замах · '+Math.round(m.range)+' м',m.forecast().hazard?'Чужая леска! Смени угол или брось короче.':'Отпусти у метки '+Math.round(m.targetRange)+' м.','Отпусти'],
      flight:['В полёте',m.braked?'Притормозили. Дай приманке заглубиться.':'Ещё одно нажатие укоротит заброс.',m.braked?'Полёт':'Тормоз'],
      tangle:['Перехлёст · '+(k?ctx().crew[k.id].name:''),k?.pull>.28?'Отпусти подмотку! Узел затягивается.':k?.loose<1?'Не мотай. Дай леске слабину.':k?.move<1?'Удерживай '+sideHint+', чтобы развести лески.':'Теперь нажми подмотку, чтобы освободиться.',k?.move>=1?'Снять узел':'Отпусти'],
-     retrieve:['Проводка · '+m.dist.toFixed(1)+' м',m.depth>=m.bottom-.08?'Дно! Подними вершинку, чтобы избежать зацепа.':'Держи подмотку. Пауза заглубляет приманку.','Мотать'],
+     retrieve:['Проводка · '+m.dist.toFixed(1)+' м',m.depth>=m.bottom-.08?'Дно! Подними вершинку, чтобы избежать зацепа.':hints[m.log.slot],'Мотать'],
      bite:['Удар!','Отпусти и нажми ещё раз.','Подсечь!'],
      snag:['Зацеп · '+m.snag,'Дай слабину на мгновение и дёрни.','Отцепить'],
      empty:['Оборвалась леска','В коробке можно взять другую или попросить у друга.','Снасти'],
-     fight:[(m.jump?'Свечка! ':'До лодки ')+m.dist.toFixed(1)+' м · '+pc(m.tension),m.tension>.88?'Ослабь! Не мотай на рывке.':m.tension<.23?'Слабина! Подмотай или подними вершинку.':'Держи натяжение в зелёной зоне. Регулируй фрикцион.','Мотать'],
+     fight:[(m.jump?'Свечка! ':'До лодки ')+m.dist.toFixed(1)+' м · '+pc(m.tension),m.tension>.88?'Ослабь! Не мотай на рывке.':m.tension<.23?'Слабина! Подмотай или подними вершинку.':'Приподними удилище и выбирай леску при опускании.','Мотать'],
      net:['Подсачек','Нажми, когда метка войдёт в середину.','Подхватить']
    }[p]
    el('stageLabel').textContent=info[0]
    el('instruction').textContent=m.message&&(['ready','retrieve','empty'].includes(p))?m.message:info[1]
    el('windUp').textContent=info[2]+(ctx().touch?'':' · E')
-   el('brake').textContent=pc(m.log.brake)
+   el('gearRow').hidden=m.motor
+   el('arc').hidden=!ready
+   el('arc').textContent='Бросок · '+m.arc.name
+   el('pace').textContent='Темп · '+['тихо','обычно','быстро'][m.log.rate]
+   el('lineOut').textContent=(m.slip>.18?'Трещит! +'+m.slip.toFixed(1)+' м/с':ready?(rates[m.log.rate]*m.rod.reel).toFixed(1)+' м/с':'Леска '+m.out.toFixed(1)+' м')
+   el('brake').textContent=pc(m.log.brake)+' · '+(m.log.brake*m.strength).toFixed(1)+' кг'
    el('crewTalk').hidden=until<=0||p==='bite'||p==='net'
    if(until>0)el('crewTalk').textContent=comment
    el('boxBtn').disabled=!ready&&p!=='empty'
@@ -358,13 +374,13 @@ export function fishingUI(api){
    const mark=el('lineBar').querySelector('i')
    mark.hidden=p!=='charge'
    if(!mark.hidden){
-     const velocity=Math.sqrt(m.targetRange*9.81/(.81+m.bait.g*.009))
+     const velocity=Math.sqrt(m.targetRange*9.81/m.arc.range/(.81+m.bait.g*.009))
      mark.style.left=pc(Math.min(1,Math.max(0,(velocity-8.5-(m.rod.length-2)*2)/10.4)))
    }
    const progress=p==='tangle'?(k.loose*.25+k.move*.75):busy?p==='net'?.5+m.fishSide*.5:m.tension/1.18:ready?.5+m.aim/2:p==='charge'?m.power:m.dist/46
    el('lineBar').querySelector('b').style.left=pc(Math.max(0,Math.min(progress,1)))
    if(show||m.motor)return
-   const key=[m.site,m.aim.toFixed(2),busy?m.fishSide.toFixed(1):0,m.boat.x.toFixed(1),m.boat.y.toFixed(1),m.log.bow,m.wind].join('/')
+   const key=[m.site,m.log.arc,m.aim.toFixed(2),busy?m.fishSide.toFixed(1):0,m.boat.x.toFixed(1),m.boat.y.toFixed(1),m.log.bow,m.wind].join('/')
    if(el('profile').dataset.key!==key){
     const points=Array.from({length:43},(_,i)=>(i*5.55)+','+(9+m.soundDepth(i)*7.5)).join(' ')
     el('profile').dataset.key=key

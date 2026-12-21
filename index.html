@@ -196,7 +196,9 @@ button:disabled{opacity:.52}
 #lineBar.net{background:linear-gradient(to right,#798a90 26%,#66b575 26% 74%,#798a90 74%)}
 #lineBar b{position:absolute;width:5px;height:18px;top:-5px;border-radius:2px;background:#fff0ac}
 #dragLabel{display:flex;align-items:center;justify-content:center;gap:12px;font-size:13px;margin-top:7px;color:#c4dfd6}
-#clutch{width:45%;margin:0}
+#gearRow{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:5px;font-size:12px;color:#cfebd9}
+#spin #gearRow button{font-size:12px;padding:5px 8px;color:#ffd880}
+#clutch{width:38%;margin:0}
 @media(max-width:600px){
 .baitGrid{grid-template-columns:repeat(2,1fr)}.baitGrid svg{max-width:85px}
 #depth{top:71px;width:150px;left:7px}#readout{font-size:10px}
@@ -398,6 +400,14 @@ button:disabled{opacity:.52}
  #ui.freeWorld #aim{top:68px;left:77%}
  #ui.freeWorld #tips{bottom:20px}
 }
+.rescueTrack{display:block;position:relative;margin:14px 0;height:12px;border-radius:6px;background:linear-gradient(to right,#976049 calc(50% - var(--band)),#7ccc84 0 calc(50% + var(--band)),#976049 0)}
+#rescueDial{position:absolute;background:#fff2b5;width:6px;height:24px;top:-6px;border-radius:3px}
+#veil.vignette{align-items:flex-end;backdrop-filter:none;background:linear-gradient(transparent 46%,#071c18ab);padding:12px}
+#veil.vignette #panel{width:min(820px,100%);max-height:47vh;padding:14px 22px;background:#0d342fed}
+.vignette #panel h2{font-size:clamp(20px,3vw,30px);margin:5px 0}
+.vignette #panel p{font-size:clamp(14px,1.7vw,17px);margin:4px 0}
+.vignette #panel .actions{margin-top:10px;gap:6px}
+.vignette .actions button{font-size:14px;padding:10px 14px}
 #veil.detail{background:none;backdrop-filter:none;padding:0;align-items:flex-end;touch-action:none;cursor:grab}
 #veil.detail #panel{width:100%;border:0;border-radius:0;box-shadow:none;background:linear-gradient(transparent,#071a19df 55%);padding:22px 10px max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;cursor:default}
 .detail .eyebrow{display:none}

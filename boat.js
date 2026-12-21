@@ -16,13 +16,13 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
    buffer.setAttribute('position',p)
    const line=new T.Line(buffer,new T.LineBasicMaterial({color,transparent:true,opacity}))
    line.frustumCulled=false;gear.add(line)
-   return (a,b,drop,knot=null)=>{
+   return (a,b,drop,knot=null,bow=0)=>{
      line.material.color.set(knot?0xff653e:color)
      line.material.opacity=knot?1:opacity
      for(let j=0;j<n;j++){
        const u=j/(n-1),f=knot?(u<.5?u*2:u*2-1):u
        const from=knot&&u>=.5?knot:a,to=knot&&u<.5?knot:b
-       p.setXYZ(j,from.x+(to.x-from.x)*f,from.y+(to.y-from.y)*f-drop*4*f*(1-f),from.z+(to.z-from.z)*f)
+       p.setXYZ(j,from.x+(to.x-from.x)*f+bow*4*f*(1-f),from.y+(to.y-from.y)*f-drop*4*f*(1-f),from.z+(to.z-from.z)*f)
      }
      p.needsUpdate=true
    }
@@ -39,6 +39,18 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
    bar([0,0,0],[0,.077,0],.011,0xb7b29c)
    bar([0,.077,0],[-.061,.077,0],.021,0x35312d)
    flush(crank)
+   const rotor=group(base),spool=group(base)
+   rotor.position.set(0,-.105,.157);spool.position.copy(rotor.position)
+   for(let j=0;j<12;j++){
+     const a=j*PI/12,b=a+PI/12
+     bar([.078*cos(a),.078*sin(a),.095*sin(a)],[.078*cos(b),.078*sin(b),.095*sin(b)],.005,0xd3ddd8)
+   }
+   flush(rotor)
+   for(let j=0;j<9;j++)cy(0,0,.03+j*.005,.055,.005,j===8?0xda9533:0x9ca99e,16,1,PI/2)
+   bar([0,0,.079],[0,.05,.079],.006,0xe29d3f)
+   flush(spool)
+   const through=new T.Line(new T.BufferGeometry().setFromPoints(Array.from({length:23},()=>vec())),new T.LineBasicMaterial({color:0xfff6cd}))
+   through.frustumCulled=false;base.add(through)
    const parts=[]
    for(let j=0;j<7;j++){
      const pole=group(base)
@@ -47,7 +59,7 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
      cy(0,-.017,.31,.016,.008,0xb5b7a5,7,1,PI/2)
      flush(pole);parts.push(pole)
    }
-   return {base,crank,parts,line:strand(17,0xfffcdb,.62)}
+   return {base,crank,rotor,spool,through,parts,line:strand(17,0xfffcdb,.62)}
  })
  const {root:lure,update:placeLure}=lureModel(gear)
  const nets=group(gear)
@@ -125,7 +137,7 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
    }
    for(let i=0;i<6;i++){
      const {id,seat,x,y}=m.station[i],person=people[ids.indexOf(id)],craft=i<3?boat:tow,other=m.lines[i]
-     const {base,crank,parts,line}=tackle[i],c=m.contestants[id]
+     const {base,crank,rotor,spool,through,parts,line}=tackle[i],c=m.contestants[id]
      const idle=m.motor
      base.visible=!idle
      crank.rotation.x=i?t*5:m.crank
@@ -146,7 +158,7 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
        feet[k].rotation.x=-1.52;knees[k].rotation.x=1.38+sin(2*t+k)*.22
      }
      if(idle){line(start,start,0);continue}
-     const bend=i?min(1,c.pose):hooked?m.tension:m.phase==='bite'?.32+.69*Math.exp(-2*m.timer)*(.78+.46*sin(31*m.timer)):charge?-.31*m.power:flight?.63*max(0,1-m.timer*4):.07
+     const bend=i?min(1,c.pose):m.flex
      const tilt=.18+cast*1.73+bend*.67+(i===0&&m.lift?.45:0)+.028*sin(3*t+i)
      hands[1].rotation.x=-1.22-tilt*.53
      hands[0].rotation.x=-1.18-tilt*.52+.135*sin(crank.rotation.x)
@@ -167,22 +179,34 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
      base.position.copy(hand);base.rotation.set(-tilt,face,0,'YXZ')
      const local=vec(0,0,.15)
      base.scale.z=i?.9:m.rod.length/2.39
+     rotor.rotation.z=i?t*15:m.rotor
+     spool.rotation.z=i?0:m.spool
+     spool.position.z=.164+.015*sin(crank.rotation.x)
+     const wire=through.geometry.attributes.position
+     const peeling=!i&&flight&&m.payout>0
+     for(let k=0;k<16;k++){
+       const f=k/15,a=peeling?m.out/.054+f*PI*5:rotor.rotation.z
+       const radius=(peeling?.054:.078)*(1-f)
+       wire.setXYZ(k,radius*cos(a),-.105+.088*f+radius*sin(a),spool.position.z+.061+.235*f)
+     }
      parts.forEach((part,j)=>{
        part.position.copy(local)
        part.rotation.x=bend*.97*(j/6)**1.39
        local.y-=sin(part.rotation.x)*.32;local.z+=cos(part.rotation.x)*.32
+       wire.setXYZ(j+16,0,local.y-.017,local.z-.01)
      })
+     wire.needsUpdate=true
      const tip=base.localToWorld(local)
      const end=i?pt(other.ty,-other.tx,other.air):dest
      if((i?other.length:m.dist)===0)end.copy(tip).add(vec(.08*sin(4*t),-.59,0))
      const joined=snag&&(i===0||snag.index===i)
-     line(tip,end,joined?.22:m.dist&&i===0?.025+.012*m.dist:0,joined?knot:null)
+     line(tip,end,joined?.22:m.dist&&i===0?.025+.012*m.dist+m.belly*.52:0,joined?knot:null,i?0:m.wind*m.belly*.24)
      if(!i&&preview){
        const pos=guide.geometry.attributes.position
        for(let j=0;j<pos.count;j++){
          const k=j/(pos.count-1)
          const u=tip.clone().lerp(target.position,k)
-         u.y+=player.length*.52*k*(1-k)
+         u.y+=player.length*m.arc.height*k*(1-k)
          pos.setXYZ(j,u.x,u.y,u.z)
        }
        pos.needsUpdate=true

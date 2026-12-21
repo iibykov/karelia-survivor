@@ -23,7 +23,7 @@ export const trailReady=hasTrail?loadTrail():Promise.resolve()
 // Share buffers between the world, conversations and catch photographs.
 // Bind before the first pose. The runtime rig uses vertical rest axes,
 // independent of the orientation of a bone in the Blender armature.
-export function dress(root){
+export function dress(root,after){
  const {body,head,hands,elbows,feet,knees,ankles}=root.userData
  const joints={pelvis:body,chest:head.parent,neck:head}
  for(let i=0;i<2;i++){
@@ -45,6 +45,7 @@ export function dress(root){
      m.frustumCulled=false
      m.castShadow=m.receiveShadow=true
      m.name=original.name
+     if(/^Rib/.test(m.name))m.name="collar"
      if(original.morphTargetDictionary)m.morphTargetDictionary={...original.morphTargetDictionary}
      if(m.morphTargetDictionary?.Swing!==undefined)m.name=original.name==='Cuffs'?'cuffs':'sweater'
      if(m.morphTargetDictionary?.Gather!==undefined)m.name='jersey'
@@ -54,6 +55,7 @@ export function dress(root){
        m.name='grip'
      }else body.add(m)
    }
+   after()
  }
  if(source)install()
  else trailReady.then(install)

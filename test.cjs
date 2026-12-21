@@ -191,6 +191,9 @@ function testFishing(){
  advance()
  advance()
  const m=match
+ click('#arc');click('#pace')
+ if(m.log.arc!==2||m.log.rate!==2)throw Error('spinning controls')
+ for(let j=0;j<2;j++){click('#arc');click('#pace')}
  if(m.log.paint!==2||m.log.gauge!==2||!m.log.leader||m.station[1].id!==alternate)throw Error('tackle')
  click('#helm')
  keys={KeyW:true}
@@ -364,6 +367,12 @@ function testWild(){
    for(const person of crew){
      const {head,elbows,hands,spine,tool}=person.m.userData
      const rig=person.m.userData
+     for(let i=1;i<=2;i++){
+       outerwear(rig,i)
+       check(rig.layers[i-1].length&&rig.layers[i-1].every(m=>m.visible),'wardrobe')
+     }
+     outerwear(rig,0)
+     check(rig.elbows.every(arm=>arm.getObjectByName('grip').geometry.attributes.position.count>1500),'anatomical hand')
      check(rig.ankles?.length===2,'ankle hierarchy')
      for(let frame=0;frame<24;frame++){
        pose(rig,frame/12,frame*Math.PI/12,1)
@@ -425,6 +434,16 @@ function testWild(){
          campGesture(rig,13,.13,boatTake)
          check(rig.head.quaternion.toArray().every(Number.isFinite),'camp gesture')
        }
+       if(lakeTake){
+         detail(0,3)
+         for(let j=0;j<lakeTake.length;j++){
+           seatedTake(rig,j/15,lakeTake)
+           check(head.quaternion.toArray().every(Number.isFinite)&&head.children[0].morphTargetInfluences.every(Number.isFinite),'lake gesture')
+         }
+         showDetail()
+         check(seat.visible&&rig.body.getObjectByName('jersey').indigo,'lake take')
+         label('Назад')
+       }
        detail(0)
        label('Руки в боки');showDetail()
        check(!tool.visible&&detailPose===1,'akimbo')
@@ -471,7 +490,10 @@ function testWild(){
  go('table');label('Приготовить');document.querySelector('[data-dish="0"]').click()
  check(a.album[0]&&a.bag.food===8,'cooking')
  label('Дальше')
- go('car');life.bag();label('Поделить')
+ go('car')
+ for(let j=0;j<6&&!a.today.car;j++)document.querySelector('.actions button').click()
+ check(a.today.checked.length===6&&a.bag.bar===1,'car search')
+ label('Приберечь');life.bag();label('Поделить')
  document.querySelectorAll('#company button').forEach(b=>{for(let k=0;k<3;k++)b.click()})
  check(a.album[5]&&!a.bag.bar,'picnic')
  label('Дальше')
@@ -539,6 +561,35 @@ function testWild(){
  label('Дальше')
  for(let i=0;i<5;i++){go('bed');label('Спать');label('Проснуться')}
  check(a.day===8&&a.journal.length===7,'free play after a week')
+ go('pine');stepScene()
+ label('Прислушаться');stepScene()
+ check(bear.visible,'bear sighting')
+ label('Окликнуть');label('Отходить');stepScene()
+ label('Бросить');label('Подать')
+ t=cutAt+.48;stepScene();label('Тянуть')
+ check(document.querySelector('#rescueDial'),'pull retry')
+ t=cutAt+Math.PI/3.2;label('Тянуть');label('Переставить')
+ check(a.parked&&a.woods==='cup','creek')
+ stopAuto();go('car');stepScene()
+ check(carBlock.x===-7&&pickup.position.z===8,'parked')
+ label('Потом');go('fire');label('Собраться');stepScene()
+ label('Дать слово');label('Вернуть')
+ go('bed');label('Болтать');stepScene()
+ document.querySelector('.actions button').click()
+ label('Договорить')
+ check(a.day===9&&a.journal[0].late&&a.journal[0].hours===4&&a.today.buddy,'night talk')
+ label('Проснуться')
+ go('pine');label('Прислушаться');label('Свистнуть');label('Обойти')
+ check(a.woods==='detour','saved cup')
+ label('Назад пешком');stopAuto()
+ go('table');if(a.mess)label('Убрать')
+ if(a.covered)label('Снять')
+ label('Оставить Тайгу')
+ a.bag.food=6;a.exposed=0
+ go('pier');label('Выйти');resume();life.tick(41)
+ check(!a.today.guard&&!a.today.raid&&!a.mess,'guard')
+ life.tick(43)
+ check(a.mess&&a.today.raid,'second raid')
  check(before===localStorage.getItem('shal6save'),'wild save isolation')
  title()
  return a.totals

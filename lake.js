@@ -56,7 +56,15 @@ function steer(f,x,y,z,speed,dt,site){
 function change(f,state){f.state=state;f.timer=0}
 export function swim(m,dt){
  const p=m.point(),r=m.r,site=m.site,t=m.elapsed,log=m.log
- const active=m.phase==='retrieve',lure=active&&m.speed>.46
+ const active=m.phase==='retrieve',lure=active&&(m.speed>.46||log.slot>=2&&m.drop>.27)
+ const packs=new Map()
+ for(const f of m.school){
+   if(f.pike||f.state==='flee')continue
+   const pack=packs.get(f.group)??{x:0,y:0,n:0,excited:false}
+   pack.x+=f.x;pack.y+=f.y;pack.n++
+   if(f.state==='follow'||f.state==='attack')pack.excited=true
+   packs.set(f.group,pack)
+ }
  let follows=0
  for(const f of m.school){
    f.timer+=dt;f.cool=max(0,f.cool-dt)
@@ -77,8 +85,16 @@ export function swim(m,dt){
    if(!active&&f.state!=='patrol')change(f,'patrol')
    if(f.state==='patrol'){
      const a=t*.44+f.group*2
-     const x=f.homeX+(f.pike?.45:1.55)*sin(a)+.43*sin(f.seed+t),y=f.homeY+cos(a*.7+f.seed)
-     steer(f,x,y,depthAt(site,x,y)*f.level+.12*sin(a+f.seed),f.pike?.35:.85,dt,site)
+     const pack=packs.get(f.group)
+     if(f.pike){
+       // Return to cover after a chase, face the bait while lying in wait.
+       steer(f,f.homeX+.06*sin(a),f.homeY,f.level*depthAt(site,f.homeX,f.homeY),.58,dt,site)
+       if(active&&gap<5)f.heading=Math.atan2(p.x-f.x,p.y-f.y)
+     }else{
+       const pull=pack?.excited?.6:.24
+       const x=f.homeX+1.55*sin(a)+.43*sin(f.seed+t),y=f.homeY+cos(a*.7+f.seed)
+       steer(f,x+(pack.x/pack.n-x)*pull,y+(pack.y/pack.n-y)*pull,depthAt(site,x,y)*f.level+.12*sin(a+f.seed),.91,dt,site)
+     }
      if(!lure||f.cool>0||gap>4.1||vertical>1.65)continue
      const pref=f.pike?m.bait.pike:1-m.bait.pike
      const finish=log.slot<2?log.paint:log.slot===2?2:1
@@ -86,12 +102,12 @@ export function swim(m,dt){
      const visibility=(log.leader===1&&!f.pike?.83:1)*[1.11,1,.89][log.gauge]
      const bonus=(m.id===1?1.32:1)*(m.easy?2.45:1)*(1+min(4,m.streak)*.24)
      const retry=f.again>t?3.5:1
-     const chance=retry*[.21,.38,.32][site]*(.4+pref)*flash*visibility*bonus*(1-gap/4.2)*(1-vertical/1.7)
-     if(r()<1-exp(-chance*dt)){change(f,'follow');f.interest=.47+r()*.94}
+     const chance=m.action*(pack?.excited?1.85:f.pike&&gap<2.8?1.6:1)*retry*[.21,.38,.32][site]*(.4+pref)*flash*visibility*bonus*(1-gap/4.2)*(1-vertical/1.7)
+     if(r()<1-exp(-chance*dt)){change(f,'follow');f.interest=f.pike?.12+.25*r():.47+r()*.94}
    }else if(f.state==='follow'){
      follows++
      const z=clip(m.depth,.18,m.bottom-.13)
-     steer(f,p.x+.43*sin(m.bearing),p.y+.43*cos(m.bearing),z,f.pike?3.8:3.26,dt,site)
+     steer(f,p.x+.43*sin(m.bearing),p.y+.43*cos(m.bearing),z,f.pike?5.4:3.26,dt,site)
      if(gap>5.1||vertical>2||f.timer>4.6){
        change(f,'patrol');f.cool=1.6
      }else if(gap<.9&&vertical<.52&&f.timer>f.interest){

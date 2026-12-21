@@ -1,3 +1,4 @@
+import {outerwear} from './outfit.js'
 import {speakPose} from './motion.js'
 import {expression,illustrated} from './likeness.js'
 import * as T from 'three'
@@ -12,10 +13,11 @@ export function conversation(renderer){
  scene.add(key,rim,new T.HemisphereLight(0xfffbec,0xc0c6a9,2.02))
  const cast=[]
  let actor,elapsed,span,angle
- function focus(id,line){
+ function focus(id,line,wear){
    if(actor)actor.visible=false
    actor=cast[id]??=makeActor(scene,id)
    actor.visible=true
+   outerwear(actor.userData,wear)
    actor.scale.setScalar(1)
    actor.rotation.y=illustrated?.155:.27
    elapsed=0;span=Math.max(2,line.length*.052)
@@ -30,7 +32,7 @@ export function conversation(renderer){
    mouth.position.y=.098-speak*.009
    brows.position.y=.011*Math.max(0,nod)+speak*.007
    eyes.scale.y=Math.min(1,Math.abs((t+id*.155)%3.8-1)*12+.06)
-   expression(head,1-eyes.scale.y,speak,brows.position.y/.018)
+   expression(head,1-eyes.scale.y,speak,brows.position.y/.018,.32+.29*nod,.49*sin(t*1.43+id)+.25*Math.tanh(7*cos(t*3)))
    head.rotation.set(.034*nod+.04*speak,-.09+.09*sin(t*1.6),angle+.027*cos(t*2))
    if(!illustrated){
      body.rotation.z=.017*nod

@@ -1,3 +1,4 @@
+import {attachHands} from './hands.js'
 import {hasTrail,dress} from './atelier.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -96,60 +97,14 @@ function section(parent,key,build,bend){
      g.setIndex(idx);g.computeVertexNormals()
      part(g,null,material,uv)
    }
-   // Keep the cross sections perpendicular to each curled finger.
-   function finger(points,r,id){
-     const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
-     const count=14,n=10,g=new T.TubeGeometry(path,count,r,n,false)
-     const {position,normal,uv}=g.attributes
-     const rgb=[],pt=new T.Vector3()
-     for(let j=0;j<=count;j++){
-       const t=j/count
-       path.getPointAt(t,pt)
-       const radius=(1-.18*t)*(1-step(.81,1,t)**2)
-       const light=.9-.28*step(.5,1,t)+.07*sin(PI*5*t)
-       for(let i=0;i<=n;i++){
-         const k=j*(n+1)+i
-         position.setXYZ(k,pt.x+r*radius*normal.getX(k),pt.y+r*radius*normal.getY(k),pt.z+r*radius*normal.getZ(k))
-         uv.setXY(k,(id%3*512+251+sin(i*2*PI/n)*27)/1536,1-(Math.floor(id/3)*512+430+t*46)/1024)
-         rgb.push(light,light,light)
-       }
-     }
-     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-     g.computeVertexNormals()
-     part(g,null,skin)
-   }
-   build({loft,oval,pipe,finger})
+   build({loft,oval,pipe})
    shapes.set(key,[...groups].map(([material,parts])=>{
      const g=mergeGeometries(parts)
-     if(material===skin&&bend?.region==='arm'){
-       // Uncurl the four fingertips along their centre lines. Keep their
-       // thickness and the palm fixed, including in the closed rod grip.
-       const pos=g.attributes.position
-       const open=new Float32Array(pos.count*3)
-       const digits=parts.slice(-5,-1)
-       let start=pos.count-parts.slice(-5).reduce((sum,p)=>sum+p.attributes.position.count,0)
-       digits.forEach((finger,i)=>{
-         const path=finger.parameters.path
-         for(let j=0;j<=14;j++){
-           const p=path.getPointAt(j/14),base=path.getPointAt(0)
-           const k=step(.16,1,j/14)
-           for(let b=0;b<=10;b++){
-             const index=3*(start+j*11+b)
-             open[index]=(base.x*.16-p.x)*k
-             open[index+1]=-.047*k
-             open[index+2]=(1.5-i)*.008*k
-           }
-         }
-         start+=finger.attributes.position.count
-       })
-       g.morphTargetsRelative=true
-       g.morphAttributes.position=[new T.BufferAttribute(open,3)]
-     }
      return [material,g]
    }))
  }
  for(const [mat,g] of shapes.get(key)){
-   const flex=bend&&(mat!==solid||bend.region==='boot')&&(bend.region!=='neck'||mat===skin||mat===vestFabric)
+   const flex=bend&&(mat!==solid||['boot','sleeve'].includes(bend.region))&&(bend.region!=='neck'||mat===skin||mat===vestFabric)
    const mesh=flex?new T.SkinnedMesh(g,mat):new T.Mesh(g,mat)
    if(g.morphAttributes.position)mesh.name='grip'
    mesh.castShadow=mesh.receiveShadow=true
@@ -327,7 +282,7 @@ function armParts({loft},id,s,swim){
      cloth(v,id,1-2*t)
    })
 }
-function forearm({loft,oval,pipe,finger},id,s,swim){
+function forearm({loft,oval,pipe},id,s,swim){
  const r=builds[id][7],jacket=!swim&&(id===1||id===4)
  if(jacket){
    loft([[-.278,.036,.035,0,.54],[-.275,.047,.046,0,.9],[-.244,.049,.048,0,.94],
@@ -364,19 +319,6 @@ function forearm({loft,oval,pipe,finger},id,s,swim){
      skinUV(v,id,v.y+.12)
    })
  }
- // Palm, four relaxed curled fingers and thumb. The palm centre is the
- // attachment point used by both the rod and the camp equipment.
- loft([[-.369,.014,.032,0,.84,-s*.006],[-.351,.026,.046,.006,.98],
-   [-.322,.028,.049,.004],[-.3,.03,.044,.001],[-.271,.029,.036],[-.24,.025,.033]],
-   skin,v=>skinUV(v,id,v.y-.1),24)
- for(let i=0;i<4;i++){
-   const z=.037-i*.022,l=[.068,.076,.07,.055][i]
-   const y=-.34+(i===3?.007:0)
-   finger([[s*.009,y+.009,z],[s*.011,y-.35*l,z],[s*.004,y-.72*l,z],
-     [-s*.015,y-.91*l,z],[-s*.036,y-.89*l,z],[-s*.05,y-.69*l,z]],i===3?.0105:.0124,id)
- }
- finger([[-s*.011,-.309,.025],[-s*.02,-.321,.041],[-s*.031,-.34,.051],
-   [-s*.043,-.359,.047],[-s*.048,-.37,.033]],.016,id)
  if(s===-1&&!swim){
    const metal=id===0?brass:0x202c2e,radius=jacket?.051:.038
    loft([[-.28,radius,radius+.005],[-.252,radius+.002,radius+.007]],solid,()=>new T.Color(metal))
@@ -389,7 +331,7 @@ function leg({loft},id,s,swim){
  const r=builds[id][4]*.515
  if(swim){
    loft([[-.479,0,0],[-.437,.062,.069],[-.36,.067,.078],[-.27,.071,.082],[-.209,.056,.073]],skin,v=>skinUV(v,id,v.y))
-   loft([[-.266,r,.094],[-.248,r*1.08,.1],[-.22,r*1.06,.099],[-.064,r*1.14,.122],[.062,r*.96,.116],[.088,0,0]],solid,v=>new T.Color(v.j===0||id===1&&v.j===2?wool:trunks[id]))
+   loft([[-.266,r*(id===1?1.32:1),.115],[-.248,r*(id===1?1.36:1.08),.115],[-.22,r*(id===1?1.31:1.06),.114],[-.064,r*1.14,.122],[.062,r*.96,.116],[.088,0,0]],solid,v=>new T.Color(v.j===0||id===1&&v.j===2?wool:trunks[id]))
    return
  }
  loft([[-.494,0,0],[-.477,.051,.056,.005,.81],[-.443,.067,.077,.009,.94],
@@ -473,8 +415,63 @@ export function outdoorActor(parent,id,swim=false){
    section(knee,key+'shin',p=>shin(p,id,swim))
  }
  root.userData={feet,hands,elbows,body,spine,knees,ankles,...face,id}
- if(trail)dress(root)
- if(!swim)return root
+ if(trail)dress(root,()=>attachHands(root,rear))
+ else attachHands(root,rear)
+ if(!swim){layers(root);return root}
  body.position.y=-1.05
  return {id,root,...face,arms:hands.map((arm,i)=>({arm,elbow:elbows[i]})),legs:feet.map((hip,i)=>({hip,knee:knees[i]}))}
+}
+
+// Separate outer shells keep the original shirt and body rig intact.
+const shell=[0x30435a,0x405039,0xb86528,0x386887,0x48494c,0x64705a]
+function layers(root){
+ const {id,head,elbows}=root.userData
+ const [,shoulder,chest,waist,hip,depth]=builds[id]
+ const sets=[[],[]]
+ for(const [j,wet] of [false,true].entries()){
+   const coat=new T.Color(wet?shell[id]:suits[id]),band=new T.Color(wet?0x222930:0x282e2d)
+   const part=(parent,key,build,bend)=>{
+     const from=parent.children.length
+     section(parent,'layer'+id+j+key,build,bend)
+     for(const m of parent.children.slice(from)){sets[j].push(m);m.visible=false}
+   }
+   part(head.parent,'body',({loft,pipe,oval})=>{
+     const h=wet?.852:.978
+     const profile=[[h,waist+.046,depth+.071],[h+.024,waist+.055,depth+.074],[1.09,waist+.05,depth+.071],[1.25,chest+.036,depth+.045],[1.39,shoulder+.035,depth+.035],[1.454,shoulder+.014,depth+.001],[1.487,.143,.122],[1.504,.115,.109]]
+     const curve=y=>{
+       const k=profile.findIndex(p=>p[0]>=y)
+       if(k<=0)return profile[k<0?profile.length-1:0].slice(1)
+       const a=profile[k-1],b=profile[k],f=(y-a[0])/(b[0]-a[0])
+       return [mix(a[1],b[1],f),mix(a[2],b[2],f)]
+     }
+     loft(Array.from({length:61},(_,i)=>{const y=mix(h,1.504,i/60);return [y,...curve(y)]}),solid,v=>{
+       const seam=sin(39*v.y+1.6*v.s+id),fold=wet?.004*cos(12*v.a+v.y*8)+.002*seam:.006*seam
+       v.z+=fold*v.c;v.x+=fold*v.s
+       v.k*=.94+fold*17-.31*step(1.47,1.54,v.y)
+       return v.j<2||v.j>57||(!wet&&abs(v.y-1.11)<.024)?band:!wet&&abs(v.y-1.35)<.012?new T.Color(wool):coat
+     },56)
+     pipe(profile.map(([y,,d])=>[0,y,d+.008]),.008,0x202121)
+     for(const s of [-1,1]){
+       oval(s*.105,1.197,depth+.04,.074,.078,.019,wet?shell[id]:suits[id])
+       pipe([[s*.04,1.243,depth+.048],[s*.158,1.247,depth+.055]],.006,0x21211e)
+       if(wet)oval(s*.069,1.42,-.128,.104,.09,.078,shell[id])
+     }
+     oval(0,1.413,depth+.029,.01,.024,.009,brass)
+   })
+   if(wet)for(const [i,arm] of elbows.entries()){
+     part(arm,i,({loft})=>{
+       loft(Array.from({length:52},(_,k)=>{
+         const y=mix(-.273,.404,k/51)
+         const r=(.061+.033*step(-.26,.27,y)+.01*step(-.19,-.03,y)+.005*sin(k*1.72))*Math.sqrt(1-step(.317,.404,y))
+         return [y,r,r*1.06,0,.91+.08*sin(k*1.72)]
+       }),solid,v=>{v.x+=.005*sin(v.a*6+v.y*13);return v.j<3||v.j>34&&v.j<39?band:coat})
+     },{region:'sleeve',other:arm.parent})
+   }
+ }
+ root.userData.layers=sets
+}
+export function outerwear(r,style){
+ if(!r.layers)return
+ if(r.id===0)for(const key of ['sweater','cuffs']){const cloth=r.body.getObjectByName(key);if(cloth)cloth.visible=!style}
+ r.layers.forEach((list,j)=>{for(const m of list)m.visible=style===j+1})
 }

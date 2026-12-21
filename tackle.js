@@ -92,14 +92,15 @@ export function lureModel(scene){
  bead(paddle,olive,-.065,0,0,.007,.024,.014).rotation.z=.34
  function update(m,v,a,air=false){
    const slot=m.log.slot,spin=m.spin??0
-   const load=m.phase==='retrieve'?min(1,max(0,m.speed*1.05)):m.phase==='fight'?.83:0
+   const load=m.phase==='retrieve'?m.blade??min(1,max(0,m.speed*1.05)):m.phase==='fight'?.83:0
    const knock=m.phase==='bite'?Math.exp(-5*m.timer)*sin(m.timer*33):0
    root.position.copy(v)
-   root.rotation.set(0,-PI/2-a,air?1.18:m.phase==='bite'?.07+knock*.26:.53-.46*load,'YXZ')
+   root.rotation.set(0,-PI/2-a,air?1.18:slot===3&&m.phase==='retrieve'?-.64*(m.drop??0):m.phase==='bite'?.07+knock*.26:.53-.46*load,'YXZ')
    root.scale.setScalar((slot===0?.73:.88)*(air?1.32:1))
    polish.color.set(m.bait.colour)
    spinner.visible=slot<2;spoon.visible=slot===2;jig.visible=slot===3;hook.visible=slot!==3
    rotor.rotation.x=spin;blade.rotation.y=.052+.522*load
+   spoon.rotation.y=.31*cos(spin*.42)
    spoon.rotation.x=sin(spin*.42)*1.32
    paddle.rotation.y=.64*sin(spin*1.16)
    hook.rotation.set(.19*sin(spin*.46),.23*sin(spin*.58),.37*(1-load)+.15*cos(spin*.72))

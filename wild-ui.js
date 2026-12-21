@@ -1,3 +1,4 @@
+import {week} from './week.js'
 import {moments,coldLines,wetLines} from './moments.js'
 import {jobs,duties,jobName} from './camp.js'
 import {clock,names,expedition,items,storm,rainAt,record,change,bond,assign,duration,need,advance,recipes,cook,night,settle} from './survival.js'
@@ -26,6 +27,7 @@ const locations={
  range:['Бочка','Три банки и рогатка','Взять рогатку'],
  mush:['Лисички у туалета','Лисички в траве','Собрать лисички'],
  wood:['Дрова на опушке','Запастись дровами','Собрать дрова'],
+ pine:['Боровина','Четверо за черникой · 2025','На боровину'],
  fruit:['Черника','Сходить за черникой','Собрать чернику'],
  pier:['Лодки','Вода и выход на озеро','У лодок'],
  home:['К берегу','Стоянка лодок','Причалить'],
@@ -37,7 +39,8 @@ const onLake=k=>k==='home'||k==='sup'||k.startsWith('lake')
 export function wildUI(api){
  const {ctx,panel,resume,save,read,title,choose,start,notify,move,guide,exchange,speak,stories,positions,play,volume}=api
  const s=()=>ctx().state,w=()=>s().wild
- const target=k=>positions(k,s().player)
+ const {woods,nightTalk,circle,search}=week(api,{w,spend,back,sleep,bag,view,route})
+ const target=k=>k==='car'&&w().parked?[-7,1.8]:positions(k,s().player)
  function distance(k){const [x,z]=target(k);return Math.hypot(s().x-x,s().z-z)}
  function near(){
    const list=ids.filter(k=>onLake(k)===s().aboard&&distance(k)<=(s().aboard?18:2.55))
@@ -61,7 +64,7 @@ export function wildUI(api){
    panel('Шалозеро  /  Без ограничения дней','Свободное выживание',
      '<div class="wildCover"><img src="'+api.portrait(id)+'" alt=""><div><b>'+names[id]+' · '+api.room(id)+'</b><br>Шесть друзей, две лодки и ни одного обязательного задания.</div></div>'+
      '<p>Загляни под тент, раздели завтрак и реши, куда идти. На карте можно проложить маршрут. В рюкзаке — всё, что делите на шестерых.</p>'+
-     '<small>Позови друга с собой, узнай его затею. Собери шесть историй в дневнике. В меню время стоит. У этого режима своё сохранение.</small>',opts,'wild')
+     '<small>Позови друга с собой, узнай его затею. На карте выбери «Боровина» для встречи с медведем. Собери шесть историй в дневнике. В меню время стоит. У этого режима своё сохранение.</small>',opts,'wild')
  }
  function sync(){
    const a=w()
@@ -135,7 +138,8 @@ export function wildUI(api){
    const a=w(),v=a.totals
    const opts=[['Компания',team]]
    if(a.journal.length)opts.push(['Прошедшие дни',()=>{
-     const log=a.journal.map(d=>'<p><b>День '+d.day+'</b> · Сон '+d.hours+' ч · Настрой '+d.cheer+'<br>'+(d.ate?'Ели все вместе.':'Каждый ел сам.')+(d.raid?' Был налёт ворон.':'')+'</p>').join('')
+     const log=a.journal.map(d=>'<p><b>День '+d.day+'</b> · Сон '+d.hours+' ч · Настрой '+d.cheer+'<br>'+(d.ate?'Ели все вместе.':'Каждый ел сам.')+(d.raid?' Был налёт ворон.':'')+(d.late?' Договорили до четырёх.':'')+
+       (d.woods?' '+({cup:'Стакан Чиха остался в лесу.',saved:'Стакан и Чих спасены.',detour:'Обошли ручей.',tracks:'Повернули на шум тропы.'}[d.woods]||''):'')+'</p>').join('')
      view('Последние семь ночей','<div class="log">'+log+'</div>',[],diary)
    }])
    view('Наши истории','<div class="memories">'+outings.map(([label,objective],id)=>'<div class="'+(a.album[id]?'found':'')+'"><img src="'+api.portrait(id)+'"><span><b>'+(a.album[id]?'✓ ':'')+label+'</b><small>'+names[id]+' · '+objective+'</small></span></div>').join('')+
@@ -161,7 +165,6 @@ export function wildUI(api){
  }
  function status(id){
    const a=w(),job=a.work[id]
-   if(job&&s().aboard)return 'дело отложено до берега'
    return job?jobName(job.job)+' · ещё '+(job.end-a.time)+' мин':a.mate===id?'рядом с тобой':api.occupation(id)
  }
  function ask(id){
@@ -177,7 +180,7 @@ export function wildUI(api){
    const a=w(),mine=a.mate===id,job=a.work[id],prefs=ctx().prefs
    const recent=a.replies?.[id]
    const remark=prefs.tease&&(a.heat<34?coldLines[id]:rainAt(a)?wetLines[id]:null)
-   const greet=job?(s().aboard?'Доделаю, когда вернёмся на берег.':'Закончу к '+clock(job.end)+'.'):remark|| (mine?'Я с тобой. '+outings[id][1]+' — вот что я предлагаю.':
+   const greet=job?('Закончу к '+clock(job.end)+'.'):remark|| (mine?'Я с тобой. '+outings[id][1]+' — вот что я предлагаю.':
      (prefs.tease?a.last[id]:null))|| (prefs.tease?outings[id][2]:'Чем помочь?')
    const opts=[]
    if(!job){
@@ -221,18 +224,23 @@ export function wildUI(api){
      back(20,{heat:23},'Кипяток готов. Кружек +'+n+'.')
    }])
    if(a.fire)opts.push(['Посидеть · 30 мин',()=>back(30,{power:17,heat:38,mood:7},ctx().prefs.tease?'Дым под тентом. Все пересели. Дым тоже.':'Согрелись у костра.',a.time>=1200?4:null)])
+   if(!a.today.circle&&a.time<1560)opts.push([a.time<1200?'Собраться к 20:00':'Байки под тентом',circle])
    opts.push(['За дровами',()=>route('wood')],['К лодкам',()=>route('pier')],['К столу',()=>route('table')])
    view('Под тентом','<p>Запас жара · '+Math.ceil(a.fire)+' · Поленьев '+b.wood+' · Озёрной воды '+b.raw+'</p><small>Чтобы вскипятить до шести кружек, нужно 32 единицы жара. Дождь ускоряет расход дров.</small>',opts)
  }
  function table(){
    const a=w(),b=a.bag,opts=[]
-   if(a.mess)opts.push(['Убрать за воронами',()=>{a.mess=false;spend(15,{mood:4});table()}])
+   if(a.mess&&a.salvage)opts.push(['Проверить уцелевший пакет',()=>{
+     const n=a.salvage;a.salvage=0;b.food+=n;spend(7,{mood:6},'Пакет цел. Вернули порций — '+n+'.');table()
+   }])
+   if(!a.mess&&!a.covered&&!a.today.guard)opts.push(['Оставить Тайгу у стола',()=>{a.today.guard=true;spend(5,{},'Тайга дежурит до первого налёта.');table()}])
+   if(a.mess)opts.push(['Убрать за воронами',()=>{a.mess=false;a.salvage=0;spend(15,{mood:4});table()}])
    if(b.food>=6)opts.push(['Накрыть на шестерых',()=>{
      b.food-=6;a.totals.meals++;a.today.shared=true
      bond(a,a.mate);a.gatherUntil=a.time+79
      back(35,{hunger:70,mood:16,power:11},'Поели вместе. Ребята собираются у костра.')
    }])
-   opts.push(['Приготовить',kitchen],[a.covered?'Снять крышку':'Укрыть от ворон',()=>{a.covered=!a.covered;spend(2);table()}],['Костёр',()=>route('fire')],['Рюкзак',bag])
+   opts.push(['Приготовить',kitchen],[a.covered?'Снять крышку':'Укрыть от ворон',()=>{a.covered=!a.covered;a.exposed=0;spend(2);table()}],['Костёр',()=>route('fire')],['Рюкзак',bag])
    view('Стол под тентом',supply(a)+'<small>'+(a.mess?'Вороны похозяйничали. ':'')+(a.covered?'Припасы под крышкой.':'Еда открыта. Вороны только и ждут, когда все уйдут.')+'</small>',opts)
  }
  function kitchen(){
@@ -273,13 +281,12 @@ export function wildUI(api){
    if(k==='table')return table()
    if(k==='fire')return fire()
    if(k==='bed')return view(api.room(a.player),'Отдых вернёт силы. Пока спишь, огонь погаснет.',[
-     ['Спать до 08:00',()=>sleep()],['Болтать до четырёх',()=>{change(a,{mood:15});sleep(false,true)}],['Вздремнуть час',()=>back(60,{power:38,heat:26},'Полежал на нарах.')]])
-   if(k==='car'){
-     if(!a.today.car){
-       a.today.car=true;b.bar++
-       return back(18,{mood:7},'В бардачке нашёлся «Пикник». Раздели его через рюкзак.')
-     }
-     return view('Бардачок пуст','<p>Сегодня уже проверяли.</p>',[['Рюкзак',bag]])
+     ['Спать до 08:00',()=>sleep()],['Болтать до четырёх',nightTalk],['Осмотреть обе хижины',()=>api.rooms(resume)],['Вздремнуть час',()=>back(60,{power:38,heat:26},'Полежал на нарах.')]])
+   if(k==='car')return search()
+   if(k==='pine'){
+     if(a.today.expedition)return view('Хватит на сегодня','<p>Снова в лес? Утром решим.</p>',[['К хижинам',()=>route('table')]])
+     if(!a.today.forage){a.today.forage=true;a.bag.fruit++}
+     return woods()
    }
    if(k==='wood'){
      const n=a.mate!=null||a.player===3?5:3;b.wood+=n;bond(a,a.mate)

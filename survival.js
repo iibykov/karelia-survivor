@@ -13,7 +13,11 @@ export function expedition(player,seed=0){
    work:{},mate:null,today:{},bonds:Array(6).fill(0),last:{},album:{},events:[],
    totals:{meals:0,fish:0,jobs:0,nights:0,raids:0},journal:[],settled:0,casts:0,seconds:0}
 }
-export const storm=w=>[930,670,1080,0,770,970,0][(w.day-1+w.seed)%7]
+export const storm=w=>{
+ const base=[930,670,1080,0,770,970,0][(w.day-1+w.seed)%7]
+ return base&&base+Math.round(58*Math.sin(w.day*9.13+w.seed*4.3))
+}
+export const intensity=w=>rainAt(w)?.58+.31*Math.sin(w.time*.109+w.seed)+.09*Math.cos(w.time*.039):0
 export const rainAt=w=>!!storm(w)&&w.time>=storm(w)&&w.time<storm(w)+140
 export function record(w,line,id){
  w.events.unshift({time:clock(w.time),day:w.day,line,id})
@@ -100,15 +104,21 @@ export function advance(w,minutes,{camp=false,active=false,boat=false,easy=false
      heat:camp&&w.fire?.39:rain||cold?-(boat?.29:.18)*rate:boat?-.042:.072,
      mood:drained?-.087:-.007})
    for(const id of Object.keys(w.work)){
-     if(boat){w.work[id].start++;w.work[id].end++}
+     if(boat&&+id===w.mate){w.work[id].start++;w.work[id].end++}
      else if(w.work[id].end<=w.time)done(w,+id)
    }
-   if(!boat&&[555,760,994,1160].includes(w.time))initiative(w)
+   if([555,760,994,1160].includes(w.time))initiative(w)
    if(boat&&!w.covered&&!w.today.raid&&(w.bag.food||w.bag.fruit)){
      w.exposed=(w.exposed||0)+1
+     if(w.exposed===40)record(w,'Вороны кружат над столом. Ещё успеем к берегу.')
      if(w.exposed>=65){
+       if(w.today.guard){
+         w.today.guard=false;w.exposed=0
+         record(w,'Тайга разогнала ворон и убежала к тропе.')
+         continue
+       }
        const lost=Math.min(w.bag.food,3)
-       w.bag.food-=lost;w.bag.fruit=0;w.today.raid=w.mess=true
+       w.salvage=Math.min(lost,(w.day+w.seed)%3);w.bag.food-=lost;w.bag.fruit=0;w.today.raid=w.mess=true
        w.totals.raids++;change(w,{mood:-9})
        record(w,'Вороны добрались до припасов. На столе разгром.')
      }
@@ -148,13 +158,18 @@ export function cook(w,index,context){
 }
 export function night(w,late=false){
  const sleep=Math.min(540,1920-Math.max(w.time,late?1680:1290))
- const result={day:w.day,ate:!!w.today.shared,cheer:Math.round(w.mood),hours:Math.floor(sleep/60),raid:!!w.today.raid}
+ const result={woods:w.bearDay===w.day?w.woods:null,late,day:w.day,ate:!!w.today.shared,cheer:Math.round(w.mood),hours:Math.floor(sleep/60),raid:!!w.today.raid}
  w.journal.unshift(result);w.journal.length=Math.min(7,w.journal.length)
  for(const id of Object.keys(w.work))done(w,+id)
  w.day++;w.time=480;w.fraction=0;w.fire=0;w.exposed=0
  w.totals.nights++
  w.mate=null;w.gatherUntil=0;w.today={};w.mark='table'
  change(w,{heat:70,power:sleep/6,hunger:-14,thirst:-17,mood:result.ate?7:-7})
+ if(w.promise!=null){
+   record(w,['После ручья сапоги ещё сырые.','Договорились утром сходить за ягодой.','Ржавый первым делом проверил машину.','Большой Чих Пых сегодня заводится со второго раза.','Поговорили отлично. Хочется ещё поспать.'][w.promise],w.player===0?5:0)
+   w.power=Math.min(74,w.power);w.promise=null
+ }
+ if(result.woods){w.heat=Math.min(w.heat,result.woods==='cup'?76:93);w.today.buddy=true}
  record(w,'Новое утро. '+(result.ate?'Вчера за столом собрались все шестеро.':'Вчера так и не собрались за столом.'))
  return result
 }

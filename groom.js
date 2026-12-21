@@ -4,7 +4,7 @@ import * as T from 'three'
 // follows the same barycentric facial displacement as its root.
 export function groom(surface,stride,rows){
  const {position,normal,uv}=surface.attributes
- const xyz=[],rgb=[],indices=[],normals=[],targets=surface.morphAttributes.position.map(()=>[])
+ const xyz=[],rgb=[],indices=[],normals=[],targets=surface.morphAttributes.position.slice(0,4).map(()=>[])
  const {sin,cos,abs,PI}=Math
  let state=216719
  const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
@@ -42,7 +42,7 @@ export function groom(surface,stride,rows){
      new V(side*.82,-.7+scatter,.15)
    direction.addScaledVector(n,-direction.dot(n)).normalize()
    const across=n.clone().cross(direction).normalize()
-   const shifts=surface.morphAttributes.position.map(read)
+   const shifts=surface.morphAttributes.position.slice(0,4).map(read)
    const width=(top?.00065:beard?.00049:.00051)*(.58+rand()*.65)
    const len=(top?.009:beard?.0068:brow?.007:.006)*(.55+.74*rand())
    const color=dark.clone().lerp(warm,rand()*.9)

@@ -8,7 +8,7 @@ const V=T.Vector3,down=new V(0,-1,0)
 // Targets in chest space. The pole keeps the elbows on the outside of
 // the body even when a wrist crosses the centre line.
 function elbowWrist(r,i){
- return r.id===0?r.elbows[i].getObjectByName('wrist'):null
+ return r.elbows[i].getObjectByName('wrist')
 }
 function reach(r,i,x,y,z,pole=.58,lower=.321,lift=0){
  const shoulder=r.hands[i],elbow=r.elbows[i],s=i?1:-1
@@ -67,7 +67,7 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
  if(id===0)clothPose(r,.08+.17*a+.39*crouch,.24+.17*a*sin(phase),.24-.17*a*sin(phase))
  const bias=show?1:.66+.34*sin(q*.28)
  const chikh=id===0
- const stride=chikh?phase+.018*sin(phase):phase
+ const stride=phase+[.018,.037,.081,.065,.028,.049][id]*sin(phase)
  const hip=balance+rest*(shift*bias+.009*sin(q*.64))+(chikh?-.033*sin(stride-.12):.023*sin(phase))*a
  body.position.set(hip,sit?-.435:mix(-.029-.005*bias,chikh?-.052-.016*cos(2*stride-.24):-.075-.029*cos(phase*2),a)-.184*crouch,-.168*crouch)
  body.rotation.set(0,-.116*cos(phase)*a,chikh?-.026*sin(stride)*a:0)
@@ -91,13 +91,13 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
      // Heel strike, planted sole and toe-off. Solve each two-link leg to
      // its ankle; counterrotate the boot independently of the shin.
      const cycle=(f/(2*PI))%1
-     const swing=chikh?sin(PI*ramp(cycle,.57,.99)):max(0,-sin(f)),rise=swing*swing
+     const swing=sin(PI*ramp(cycle,.57,.99)),rise=swing*swing
      const shade=ankle.getObjectByName('contact')
      if(shade)shade.visible=rise*a<.08
-     const travel=chikh?.297*(cycle<.57?1-2*cycle/.57:2*ramp(cycle,.57,1)-1):.349*cos(f)
+     const travel=[.297,.325,.359,.317,.308,.342][id]*(cycle<.57?1-2*cycle/.57:2*ramp(cycle,.57,1)-1)
      const z=mix(advance*s,travel,a)-body.position.z+leg.position.x*sin(body.rotation.y)
      const x=mix(width,.108,a)*s-hip-leg.position.x
-     const y=.8+body.position.y-(chikh?.116:.196)*a*rise
+     const y=.8+body.position.y-([.116,.122,.17,.148,.113,.139][id])*a*rise
      const d=clamp(hypot(y,x,z),.12,.7999),femur=.435,v=.365
      const bend=acos(clamp((d*d-femur*femur-v*v)/(2*femur*v),-1,1))
      const pitch=-atan2(z,hypot(y,x))-atan2(v*sin(bend),femur+v*cos(bend))
@@ -114,8 +114,8 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
    const [px,py,pz,pole]=poses[id][i]
    const relax=show?1:.5+.5*clamp(2.4*sin(.33*q+i*1.1),-1,1)
    reach(r,i,mix(mix(s*(Math.abs(hands[i].position.x)+.05),px,relax),s*(chikh?.293:.257),a),
-     mix(mix(.797,py,relax)+.012*sin(q+i),chikh?.844-.032*cos(f-.32):.91-.109*cos(f),a),
-     mix(mix(.127,pz,relax)+.014*cos(q+i),chikh?.071-.229*cos(f-.26):.131-.363*cos(f),a),mix(pole??.58,.22,a))
+     mix(mix(.797,py,relax)+.012*sin(q+i),chikh?.844-.032*cos(f-.32):.855-.061*cos(f-.26),a),
+     mix(mix(.127,pz,relax)+.014*cos(q+i),chikh?.071-.229*cos(f-.26):.1-[0,.221,.301,.277,.167,.246][id]*cos(f-.28),a),mix(pole??.58,.22,a))
  }
 }
 
@@ -352,4 +352,21 @@ export function stroke(actor,crown,weight,time){
  const off=r.elbows[0].localToWorld(new V(0,-.321,0))
  const support=r.hands[0].parent.worldToLocal(off).lerp(new V(-.23,.88,.17),weight)
  reach(r,0,support.x,support.y,support.z)
+}
+
+export function seatedTake(r,time,track){
+ const [roll,pitch,yaw,smile,blink,brow,open,gaze,slope,height,lx,rx]=takeSample(track,time*15%(track.length+15))
+ pose(r,time,0,0,false,true)
+ r.spine.rotation.set(.21+(height-.45)*2,.1*yaw,-slope*1.4)
+ r.head.rotation.set(pitch*.72-.24,yaw*.86,roll*.83+slope)
+ expression(r.head,clamp((blink-.29)*2.1,0,1),open*18,brow,smile,clamp(gaze*1.8,-1,1))
+ for(const i of [0,1]){
+   const s=i?1:-1
+   r.feet[i].rotation.set(-1.48,s*.36,.08*s,'YXZ')
+   r.knees[i].rotation.x=1.49
+   reach(r,i,s*.048+clamp(((i?lx:rx)-.43)*.24,-.042,.042),1.019+.019*s,.437+.011*s,1.75,.266)
+   fingers(r,i,.37+.11*s)
+   turnWrist(r,i,new T.Quaternion().setFromEuler(new T.Euler(-.48,s*.29,-s*.55)),.89)
+ }
+ clothPose(r,.75,.53,.55)
 }

@@ -63,6 +63,11 @@ export function atmosphere(scene, touch, sun, hemi){
       float a=sin(dot(p,vec2(.65,3.8))+time*2.35+sin(p.x+time))+.65*sin(p.y*6.-p.x*.94-time*3.);
       float b=sin(p.x*3.1+p.y*.83-time*1.6)+.52*cos(p.y*6.9+p.x*4.7+time*3.);
       vec2 chop=(vec2(b,a)+.45*sin(p*15.-time*2.))*(.044+.022*rain)/(1.+dist*.008);
+      vec2 cell=floor(p*1.7);
+      float age=fract(time*1.64+fract(sin(dot(cell,vec2(57.,113.)))*193.73));
+      vec2 local=fract(p*1.7)-.5;
+      float ring=(1.-smoothstep(.0,.072,abs(length(local)-age*.46)))*(1.-age);
+      chop+=local*ring*rain*.81*(1.-smoothstep(8.,26.,dist));
       vec3 n=normalize(vec3(chop.x,1.,chop.y));
       vec3 ray=reflect(-eye,n);
       vec3 reflected=mix(horizon,zenith,smoothstep(.0,.63,ray.y));
@@ -83,6 +88,8 @@ export function atmosphere(scene, touch, sun, hemi){
         vec2 body=abs(vec2(dot(q,f),dot(q,vec2(f.y,-f.x))));
         c*=.36+.64*smoothstep(.32,1.3,length(max(body-vec2(1.63,.37),0.))+a*.06);
       }
+      float mist=(.5+.5*sin(p.x*.069+time*.24+sin(p.y*.09)))*smoothstep(15.,82.,dist);
+      c=mix(c,horizon,mist*.37*(1.-night)*max(rain,1.-smoothstep(.05,.46,solar.y)));
       gl_FragColor=vec4(mix(c,horizon,smoothstep(220.,1650.,dist)*.55),1.);`)
   const lake=new T.Mesh(new T.PlaneGeometry(6000,6000),waterMat)
   lake.rotation.x=-Math.PI/2
