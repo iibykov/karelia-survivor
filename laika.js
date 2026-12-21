@@ -62,13 +62,13 @@ function form(parent,rows,axis,paint,fringe=0){
    const dir=new V().fromBufferAttribute(g.attributes.normal,i)
    const pt=new V().fromArray(pos,i*3)
    const width=new V().fromArray(pos,(i+1)*3).sub(pt)
-   for(let h=0;h<4;h++){
+   for(let h=0;h<(fringe>.01?7:4);h++){
      const base=pt.clone().addScaledVector(width,rand()).addScaledVector(dir,-.001)
      base.y+=.013*(rand()-.5)
      const b=xyz.length/3,l=fringe*(.29+rand())
      const tip=base.clone().addScaledVector(dir,l*.74)
      tip.y-=l;tip.z-=l*.43;tip.x+=(rand()-.5)*l*.51
-     xyz.push(...base.toArray(),...base.addScaledVector(width,.135).toArray(),...tip.toArray())
+     xyz.push(...base.toArray(),...base.addScaledVector(width,.095).toArray(),...tip.toArray())
      for(let k=0;k<3;k++)st.push(uv[i*2],uv[i*2+1])
      tri.push(b,b+1,b+2)
    }
@@ -158,13 +158,19 @@ export function laika(scene){
    hip.rotation.x=pitch;knee.rotation.x=bend;hock.rotation.x=ankle-pitch-bend;paw.rotation.x=-ankle
    }
    look=mix(look,near?clamp(angle,-1.02,1.02):.34*sin(t*1.41),min(1,dt*5))
+   const shake=pet?max(0,sin(2.17*t))**12:0
+   const listen=near?max(0,cos(t*1.17))**6:0
+   trunk.rotation.z=.035*pace*sin(stride)+.036*shake*sin(41*t)
    const sniff=near?0:max(0,sin(t*.94))**4*(1-pace)
    neck.rotation.set(sniff*.82-(near?.136:0),look*.33,0)
-   head.rotation.set(.041*sin(3*t)+sniff*.26-(near?.224:0),look*.67,(pet?.19:.042)*sin(t*2.7))
+   head.rotation.set(.041*sin(3*t)+sniff*.26-(near?.224:0),look*.67,(pet?.19:.042)*sin(t*2.7)+.21*listen+.19*shake*sin(41*t))
    tail.rotation.set(.058*sin(t*6),.3*sin(t*6),(.27+(pet?.72:.15))*sin(t*(pet?12:5)))
    face.jaw.rotation.x=.175+.066*sin(t*9)+pace*.127
    face.pink.scale.z=.049+.007*sin(t*9)+pace*.015
-   face.ears.forEach((ear,i)=>ear.rotation.z=(i?1:-1)*(-.072-.297*max(0,sin(3*t+i))**16))
+   face.ears.forEach((ear,i)=>{
+     ear.rotation.z=(i?1:-1)*(-.072-.297*max(0,sin(3*t+i))**16-.34*shake)
+     ear.rotation.x=.22*listen-.12*pace+.07*sin(2*t+i)
+   })
    face.eyes.forEach(e=>e.scale.y=min(1,.08+abs(t%3.8-.28)*14))
  }
  return {root,animate,head}

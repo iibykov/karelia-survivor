@@ -41,7 +41,7 @@ export function atmosphere(scene, touch, sun, hemi){
   const uniforms={
     time:{value:0},zenith:{value:new T.Color()},horizon:{value:new T.Color()},
     solar:{value:new T.Vector3()},rain:{value:0},night:{value:0},
-    boats:{value:[new T.Vector4(),new T.Vector4()]},
+    thrust:{value:[0,0]},boats:{value:[new T.Vector4(),new T.Vector4()]},
     image:{value:rt.texture},project:{value:new T.Matrix4()},reflecting:{value:0}
   }
   const material=source=>new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:
@@ -55,7 +55,7 @@ export function atmosphere(scene, touch, sun, hemi){
     uniform sampler2D image;
     uniform mat4 project;
     uniform float reflecting;
-    uniform vec4 boats[2];
+    uniform float thrust[2];uniform vec4 boats[2];
     void main(){
       vec3 eye=normalize(cameraPosition-world);
       float dist=length(cameraPosition-world);
@@ -63,6 +63,12 @@ export function atmosphere(scene, touch, sun, hemi){
       float a=sin(dot(p,vec2(.65,3.8))+time*2.35+sin(p.x+time))+.65*sin(p.y*6.-p.x*.94-time*3.);
       float b=sin(p.x*3.1+p.y*.83-time*1.6)+.52*cos(p.y*6.9+p.x*4.7+time*3.);
       vec2 chop=(vec2(b,a)+.45*sin(p*15.-time*2.))*(.044+.022*rain)/(1.+dist*.008);
+      float swell=dot(p,vec2(.89,1.56))-2.12*time;
+      float crosswave=dot(p,vec2(-1.78,1.08))-2.66*time;
+      float ripple=noise2(p*3.+vec2(.5*time,0.))-.5;
+      vec2 fine=vec2(noise2(p*vec2(12.,7.)-time),noise2(p*vec2(6.,17.)+time))-.5;
+      chop=(chop*.57-vec2(.035,.062)*cos(swell)-vec2(-.045,.027)*cos(crosswave)+.108*vec2(ripple,-ripple)+.091*fine)
+          *(1.+.42*rain)/(1.+dist*.021);
       vec2 cell=floor(p*1.7);
       float age=fract(time*1.64+fract(sin(dot(cell,vec2(57.,113.)))*193.73));
       vec2 local=fract(p*1.7)-.5;
@@ -78,20 +84,54 @@ export function atmosphere(scene, touch, sun, hemi){
         if(m.w>0.)reflected=mix(reflected,texture2D(image,uv).rgb,1.-smoothstep(.46,.5,margin));
       }
       float bay=1.-smoothstep(42.,116.,length(p-vec2(-143.,-41.)));
-      vec3 deep=mix(vec3(.016,.095,.123),vec3(.037,.042,.022),bay)*(1.-night*.83);
+      vec3 deep=mix(vec3(.009,.036,.046),vec3(.037,.042,.022),bay)*(1.-night*.83);
       float fresnel=pow(1.-clamp(dot(n,eye),0.,1.),3.);
-      vec3 c=mix(deep,reflected*(.64+.06*a),.23+.72*fresnel);
+      vec3 c=mix(deep,reflected*(.73+.043*a),.135+.84*fresnel);
       float glitter=pow(max(0.,dot(ray,solar)),930.);
       c+=vec3(1.,.75,.41)*glitter*2.7*(1.-rain)*(1.-night);
       for(int i=0;i<2;i++){
         vec2 q=p-boats[i].xy,f=boats[i].zw;
         vec2 body=abs(vec2(dot(q,f),dot(q,vec2(f.y,-f.x))));
-        c*=.36+.64*smoothstep(.32,1.3,length(max(body-vec2(1.63,.37),0.))+a*.06);
+        c*=.31+.69*smoothstep(.32,1.4,length(max(body-vec2(1.66,.35),0.))+a*.06);
+        float speed=thrust[i],d=-dot(q,f);
+        if(d> -1.6 && d<40. && body.y<14. && speed>.005){
+          float side=body.y+.09*a+.11*ripple;
+          float width=1.+d*.263;
+          float crest=abs(side-width-.18*sin(1.62*d-time*6.));
+          float surf=1.-smoothstep(.0,.56+d*.041,crest);
+          float froth=(1.-smoothstep(.14,.6+.103*d,side))*smoothstep(2.24,2.7,d);
+          float bubbles=noise2(q*7.+f*time*6.)+.46*noise2(q*24.-f*time*5.)+.25*ripple;
+          float foam=smoothstep(.38,1.21,bubbles+.21*froth)*max(froth,surf*.97);
+          float wake=speed*(1.-smoothstep(3.,11.+26.*speed,d))*smoothstep(-1.6,.24,d);
+          c=mix(c,vec3(.89,.94,.96)*(1.-night*.8)*(1.-rain*.38),wake*clamp(foam+.13*froth+.12*surf,0.,1.));
+        }
       }
       float mist=(.5+.5*sin(p.x*.069+time*.24+sin(p.y*.09)))*smoothstep(15.,82.,dist);
       c=mix(c,horizon,mist*.37*(1.-night)*max(rain,1.-smoothstep(.05,.46,solar.y)));
       gl_FragColor=vec4(mix(c,horizon,smoothstep(220.,1650.,dist)*.55),1.);`)
-  const lake=new T.Mesh(new T.PlaneGeometry(6000,6000),waterMat)
+  waterMat.vertexShader=`
+    varying vec3 world;
+    uniform vec4 boats[2];
+    uniform float time,rain,thrust[2];
+    void main(){
+      world=(modelMatrix*vec4(position,1.)).xyz;
+      vec2 p=world.xz;
+      float h=(.04*sin(dot(p,vec2(.89,1.56))-2.12*time)+.025*sin(dot(p,vec2(-1.78,1.08))-2.66*time))*(1.+rain*.63);
+      for(int i=0;i<2;i++){
+        vec2 q=p-boats[i].xy,f=boats[i].zw;
+        float d=-dot(q,f),y=abs(dot(q,vec2(f.y,-f.x)));
+        float a=y-1.-.263*d;
+        h+=thrust[i]*.125*cos(5.*a+.57*sin(d-time*5.))*exp(-abs(a)*1.25)*smoothstep(-1.7,.3,d)*(1.-smoothstep(2.,21.,d));
+      }
+      world.y+=h*(1.-smoothstep(27.,78.,length(p-cameraPosition.xz)));
+      gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+    }`
+  // Fine near the camera, kilometre-scale outer cells, no horizon seam.
+  const cells=touch?124:216,grid=new T.PlaneGeometry(2,2,cells,cells),pos=grid.attributes.position
+  const spread=a=>a*(14+76*a**4+3500*a**32)
+  for(let i=0;i<pos.count;i++)pos.setXY(i,spread(pos.getX(i)),spread(pos.getY(i)))
+  const lake=new T.Mesh(grid,waterMat)
+  lake.frustumCulled=false
   lake.rotation.x=-Math.PI/2
   scene.add(sky,lake)
   const drops=[]
@@ -140,10 +180,13 @@ export function atmosphere(scene, touch, sun, hemi){
     shower.visible=rain>.02
     return {hour,night,rain,dusk}
   }
-  function reflect(renderer,camera,nearWater,time,eco){
+  function reflect(renderer,camera,nearWater,time,eco,high=false){
+    const size=high?1024:touch?320:640
+    if(rt.width!==size)rt.setSize(size,Math.round(size*.6))
+    lake.position.set(camera.position.x,0,camera.position.z)
     shower.position.copy(camera.position)
     uniforms.reflecting.value=nearWater&&!eco?1:0
-    if(!nearWater||eco||time-lastFrame<(touch?.094:.054))return
+    if(!nearWater||eco||time-lastFrame<(high?.025:touch?.094:.054))return
     lastFrame=time
     mirror.copy(camera)
     mirror.position.y*=-1

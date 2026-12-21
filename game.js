@@ -1,3 +1,6 @@
+import {boatTrip} from './ride.js'
+import {skiff,floatHull} from './boats.js'
+import {multiplayer} from './multiplayer.js'
 import {equipment as campGear} from './camp-art.js'
 import {intensity} from './survival.js'
 import {outerwear} from './outfit.js'
@@ -41,8 +44,8 @@ const canvas=$('#view'),scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,
 let renderer
 try{renderer=new T.WebGLRenderer({canvas,antialias:!touch,powerPreference:'high-performance'})}catch(e){$('#panel').innerHTML='<h2>Не удалось включить 3D</h2>Открой файл в браузере с поддержкой WebGL 2 и аппаратным ускорением.';throw e}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
-let reduced=false
-function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(min(devicePixelRatio,reduced?1:touch?1.15:1.55,Math.sqrt((reduced?990000:2350000)/(innerWidth*innerHeight))));renderer.setSize(innerWidth,innerHeight,false)}
+let reduced=false,high=false
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(min(devicePixelRatio,reduced?1:high?2:touch?1.15:1.55,Math.sqrt((reduced?990000:high?4200000:2350000)/(innerWidth*innerHeight))));renderer.setSize(innerWidth,innerHeight,false)}
 resize();addEventListener('resize',resize)
 const sun=new T.DirectionalLight(0xffedc2,2.4),hemi=new T.HemisphereLight(0xfffaff,0x849571,1.63)
 scene.add(sun,sun.target,hemi)
@@ -99,7 +102,7 @@ function meshPatch(x0,x1,z0,z1,step){
   if(max(a[1],b[1],c[1],d[1])<0)continue
   const co=ground(x+step/2,z+step/2)
   tri(a,c,b,co);tri(c,d,b,co.multiplyScalar(.94+rand()*.1))
- }flush(scene,false,step===2?forestFloor(mat,edge,pathD,trail):mat)
+ }flush(scene,false,step===2?forestFloor(mat,edge,pathD,trail,waterMat.uniforms.rain):mat)
 }
 meshPatch(-260,300,-340,100,2)
 meshPatch(-1780,-260,-340,100,10)
@@ -479,7 +482,7 @@ function exchangeLine(speaker,listener,text,sec){
  banterTurn={speaker,listener,start:t,end:t+sec}
 }
 function overhear(){
- if(!prefs.tease||state.aboard||t<toastEnd||t<nextChat||roadChat||match||hypot(state.x,state.z)>16)return
+ if(state.online||!prefs.tease||state.aboard||t<toastEnd||t<nextChat||roadChat||match||hypot(state.x,state.z)>16)return
  if(reply&&hero.position.distanceTo(crew[reply[0]].m.position)>7)reply=null
  if(reply){
    exchangeLine(reply[0],reply[2],reply[1],3.7)
@@ -489,7 +492,11 @@ function overhear(){
  for(let k=1;k<=banter.length;k++){
    const j=(lastPair+k)%banter.length,[a,b,q,r]=banter[j]
    if(!close(a)||!close(b)||crew[a].m.position.distanceTo(crew[b].m.position)>5)continue
-   const special=state.wild?.mess?['Все тарелки на земле. Это кто сервировал?','Вороны. И счёт, похоже, на нас.']:
+   const special=state.wild?.totals.treats&&!state.wild.bag.bar&&[a,b].includes(2)?
+     ['А у нас случайно «Пикника» нигде не завалялось?','Даже фантик поделили. Сходи ещё раз к машине.']:
+     state.wild?.totals.fish&&state.wild?.bag.fish&&[a,b].includes(0)?
+     ['Сколько окуней на сковородку входит?','Смотря кто считает. При Андрее в два захода.']:
+     state.wild?.mess?['Все тарелки на земле. Это кто сервировал?','Вороны. И счёт, похоже, на нас.']:
      state.wild?.bearDay===state.wild?.day&&state.wild?['Слышишь? Опять пилят.','Это Чих сапог сушит.']:
      state.rain&&[a,b].includes(3)?['Майка-то по погоде?','Конечно. Вода не задерживается.']:null
    exchangeLine(a,b,special?.[0]??q,3.8);reply=[b,special?.[1]??r,a];nextChat=t+4;lastPair=j;return
@@ -529,33 +536,7 @@ for(let s of [-1,1]){
  blob(s*.37,2.63,0,.17,.18,.12,0x482f23);blob(s*.182,2.32,.525,.05,.05,.05,0x201c1a)
  blob(s*.61,1.42,.15,.21,.58,.21,0x483020);blob(s*.34,.43,0,.295,.55,.31,0x513323)
 }flush(bear);bear.visible=false
-function skiff(c){
- const obj=group()
- for(const sign of [-1,1]){
-   bar([sign*.753,.62,-1.86],[sign*.753,.62,1.63],.033,0x684b32)
-   box(sign*.753,.62,1.55,.105,.044,.65,0xaf8655)
-   for(let i=0;i<12;i++)cy(sign*.88,.63,-1.88+i*.319,.015,.02,0xd8d6bd,5)
-   box(sign*.64,.21,-.78,.09,.11,3.25,wood)
-   box(sign*.72,.41,-.04,.04,.32,3.7,0x484f43)
- }
- for(let i=0;i<8;i++)box(-.6+i*.17,.21,-.1,.156,.036,3.5,0x846146)
- box(-.43,.34,-.77,.45,.21,.53,0x3b5953)
- box(-.43,.46,-.77,.47,.056,.55,0xd8cb9d)
- cy(.41,.37,-.7,.18,.31,0x93a0a5,12)
- cy(.41,.53,-.7,.16,.018,0x192a34,12)
- box(0,.08,0,1.52,.23,3.99,c)
- for(let i of [-1,1]){
- box(i*.81,.32,-.13,.095,.58,3.91,c,0,0,-i*.18);box(i*.866,.6,-.13,.113,.07,3.91,light)
- box(i*.438,.32,2.26,.092,.52,1.31,c,0,-i*.73,-i*.18)
- box(i*.438,.6,2.26,.118,.074,1.31,light,0,-i*.73)
- }
- box(0,.32,-2,.164,.55,1.6,c,0,pi/2)
- for(let j of [-1.4,0,1.32])box(0,.45,j,1.55,.13,.35,wood)
- box(0,.55,-2.2,.38,.9,.31,iron);box(0,1,-2.2,.49,.4,.6,0x242323)
- box(0,.98,-2.2,.51,.08,.61,red)
- flush(obj);return obj
-}
-const launch=[-141,-40],boat=skiff(0x457a52),tow=skiff(0x5b8598)
+const launch=[-141,-40],boat=skiff(scene,true),tow=skiff(scene,false)
 boat.position.set(...[launch[0],0,launch[1]]);boat.rotation.y=-pi/2
 const board=group()
 blob(0,.12,0,.745,.169,2.38,0xed8f32)
@@ -591,10 +572,6 @@ cy(0,.23,0,.245,.45,0xffbd3b,4,0);cy(0,-.22,0,.245,.45,0xffe6a1,4,0,pi)
 flush(marker,false,unlit)
 const cord=group()
 for(let i=0;i<14;i++){const m=new T.Mesh(new T.TorusGeometry(.098,.021,5,8),new T.MeshStandardMaterial({color:0xb8b7a5}));m.scale.x=1.6;m.position.set(0,.52-.20*sin(i/14*pi),-2.03-i*.157);m.rotation.set(0,pi/2,i%2?pi/4:0);cord.add(m)}
-const waves=group()
-for(let i=0;i<160;i++){const z=1.85+rand()*9,side=rand()<.5?1:-1
- tri([(z*.3+rand()*.65)*side,.0,-z],[(z*.3+rand()*.5)*side,.0,-z-.6],[(z*.3+.15)*side,.0,-z-.3],0xc1ebdf)}
-flush(waves,false,unlit)
 const cup=group()
 cy(0,0,0,.088,.25,0xf5ebd6,10,1.35);cy(0,.12,0,.116,.042,0x414574);flush(cup)
 const cans=[],sling=group()
@@ -613,7 +590,14 @@ for(let i=0;i<3;i++){
 box(8,Y+1.35,-2.36,4.4,.11,.44,0x89583b)
 for(let x of [6.13,9.87])box(x,Y+.68,-2.36,.1,1.36,.12,0x765533)
 flush()
-bar([0,0,0],[0,.32,0],.048,wood);for(let s of [-1,1]){bar([0,.27,0],[s*.18,.55,0],.04,wood);bar([s*.18,.55,0],[0,.47,.29],.013,iron)}flush(sling)
+bar([0,0,0],[0,.32,0],.048,wood);for(let s of [-1,1]){bar([0,.27,0],[s*.18,.55,0],.04,wood);for(let j=0;j<4;j++)cy(s*.18,.554-.019*j,0,.043,.014,0xce8c39,14)}flush(sling)
+const bandMat=new T.MeshStandardMaterial({color:0xe6b04c})
+const slingBands=[-1,1].map(s=>{
+ const band=new T.Mesh(new T.CylinderGeometry(.012,.009,1,10),bandMat)
+ band.userData.side=s;sling.add(band);return band
+})
+const pouch=new T.Mesh(new T.SphereGeometry(1,16,10),new T.MeshStandardMaterial({color:0x583524}))
+pouch.scale.set(.062,.035,.021);sling.add(pouch)
 const drawUnder=underwater()
 const renderSpinning=fishingScene({scene,bar,blob,box,cy,flush,group,animateMan})
 for(let i=0;i<120;i++){
@@ -622,7 +606,22 @@ for(let i=0;i<120;i++){
 }
 flush(scene,false)
 const {kitchen,divide,mushrooms,berryGame}=campGames({panel,resume,next,tone,story,ctx:()=>({state,easy:prefs.easy})})
+const net=multiplayer({crew,panel,title,face:id=>portrait(crew[id]),notify,ctx:()=>({state,mode,walking,match}),
+ camp(id,reset){
+   match=null;angling.reset();walking=0
+   if(id==null)return
+   if(reset){state={...progress,day:1,online:true,free:true,hour:8,x:id-3,z:2};cast(id);cameraYaw=0}
+   resume()
+ },
+ range:id=>startTour(new Tournament(prefs.easy),id),
+ fish:id=>{
+   const w=waters[0]
+   state={...progress,day:1,stage:4,x:w.x,z:w.z,yaw:w.yaw,aboard:true,replay:true,online:true,fishing:true,afterFish:fishingBook(id)}
+   cast(id);cameraYaw=w.yaw;goFish()
+ }
+})
 const angling=fishingUI({
+ sync:m=>net.sync(m),scored:grams=>net.score({grams}),
  panel,tone,save:checkpoint,read,write,random:rand,face:id=>portrait(crew[id]),trophy,
  ctx:()=>({state,crew,touch,tease:prefs.tease,easy:prefs.easy}),
  move:w=>changePosition([w.x,w.z],w.yaw),
@@ -630,7 +629,7 @@ const angling=fishingUI({
  set:m=>{match=m;walking=0;if(m)setMode('minigame')},
  home:()=>{match=null;if(state.wild){angling.reset();life.complete('fish');return}interview(()=>next())},
  finishSport,
- close:()=>{match=null;if(state.wild)life.complete('fish');else if(state.cup)sports.home();else if(state.fishing)title();else resume()}
+ close:()=>{match=null;if(state.online)return net.back();if(state.wild)life.complete('fish');else if(state.cup)sports.home();else if(state.fishing)title();else resume()}
 })
 function goFish(){
  walking=0
@@ -783,6 +782,7 @@ function towTick(){
  }
 }
 function cancelRound(){
+ if(state.online)return net.back()
  if(state.cup){sports.home();return}
  if(match?.tour){title();return}
  if(match?.original)state={...match.original}
@@ -861,7 +861,7 @@ let storage=true, mixSound
 function read(k,def){try{return JSON.parse(localStorage.getItem('shal6'+k))??def}catch{return def}}
 function write(k,v){try{localStorage.setItem('shal6'+k,JSON.stringify(v))}catch{storage=false}}
 prefs={...prefs,...read('options',{})}
-reduced=prefs.eco;if(reduced)resize()
+reduced=prefs.eco;high=!reduced&&prefs.high;resize()
 const at=(d,n)=>state.wild?d===2&&n===2&&!!match?.sup:state.day===d&&state.stage===n
 const wildPoints={table:stove,fire,car,pine:berry[4],pier,range:[6,-1.7],mush:[-2,-12.7],wood:[-13,-3.3],fruit:berry[3],
  home:launch,sup:beachWater,lake0:bay,lake1:[waters[1].x,waters[1].z],lake2:[waters[2].x,waters[2].z]}
@@ -930,7 +930,7 @@ function setMode(m){
  $('#ui').classList.toggle('paddling',!!(match?.sup||match?.skip||match?.cup&&match?.balance))
  $('#reticle').hidden=!match?.shoot
  $('.track').hidden=!!match?.shoot
- mode=m;$('#roads').hidden=m!=='drive';$('#lean').hidden=!(m==='minigame'&&match?.balance);$('#ui').hidden=!['play','minigame'].includes(m);$('#veil').hidden=m==='drive'||m==='photo'||!$('#ui').hidden;$('#veil').className=m
+ mode=m;$('#roads').hidden=m!=='drive';$('#lean').hidden=!(m==='minigame'&&match?.balance);$('#ui').hidden=!['play','minigame'].includes(m);$('#veil').hidden=m==='drive'||m==='ride'||m==='photo'||!$('#ui').hidden;$('#veil').className=m
  $('#meters').hidden=m!=='minigame';$('#touch').hidden=!touch||!!match?.balance;$('#stick').hidden=m==='minigame';$('#ui').classList.toggle('mini',m==='minigame');$('#legend').hidden=touch
  keys={};drag=null;resetStick();if(m!=='play')stopAuto()
 }
@@ -1273,7 +1273,7 @@ function renderCut(){
 }
 
 const wear=id=>prefs.outfits?.[id]??(state.rain?2:state.aboard?1:0)
-const seat=skiff(0x56716d)
+const seat=skiff(scene,true)
 seat.visible=false
 function lakeClothes(r,active){
  for(const name of ['jersey','sleeve0','sleeve1','collar']){
@@ -1450,7 +1450,14 @@ function showDetail(){
  else focusCamp(model)
  camera.fov=56;camera.updateProjectionMatrix()
 }
+const trip=boatTrip({scene,crew,boat,tow,title,animate:animateMan,canvas})
+function goBoating(){
+ state={...progress,day:1,stage:2,x:-668,z:-701,yaw:-.89,free:true,hour:15.5,aboard:true}
+ cast(prefs.player);walking=0;setMode('ride');trip.open()
+}
 function title(){
+ trip.close()
+ if(net.active)net.stop()
  angling.reset()
  state={...progress};cast(prefs.player)
  match=null;journey=null
@@ -1461,10 +1468,11 @@ function title(){
  opts.splice(-1,0,['Герой · '+crew[prefs.player].name,()=>choose()],['Свободное выживание',life.menu],['Карельская олимпиада',sports.open],['Свободная рыбалка',weekend],['Рогатка',rangeMenu],['По дням',chapters],['Прогулка',()=>stroll()],['Дневник',()=>journal()],['Изнутри хижин',()=>rooms()],['Крупным планом',()=>detail(6)])
  if(lakeTake)opts.splice(1,0,['Чих · 2025',()=>detail(0,3)])
  if(boatTake)opts.splice(1,0,['Чих · 2024',()=>detail(0,1)])
+ opts.splice(1,0,['Играть по сети',()=>net.menu()],['На лодках',goBoating])
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 3.1 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 4.0 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -1513,15 +1521,27 @@ function intro(){
 function help(){return touch?'Слева движение, справа проводи пальцем для обзора. Нажми ладонь для действия. «Идти» ведёт к цели.':'WASD или стрелки — движение, Shift — бег. Для обзора веди мышью с зажатой кнопкой. E — действие, F — идти к цели, M — карта, Esc — пауза.'}
 function settings(ret){
  back=ret===title?'title':'pause'
- const labels=[['sound','Звуки'],['eco','Лёгкая графика'],['easy','Облегчить мини-игры'],['tease','Дружеские подколы'],['absurd','Абсурд'],['rough','Крепкие выражения'],['drink','Упоминания алкоголя']]
+ const labels=[['sound','Звуки'],['easy','Облегчить мини-игры'],['tease','Дружеские подколы'],['absurd','Абсурд'],['rough','Крепкие выражения'],['drink','Упоминания алкоголя']]
  panel('Игра и юмор','Настройки',labels.map(([k,name])=>'<label>'+name+'<input id="opt'+k+'" type="checkbox" '+(prefs[k]?'checked':'')+'></label>').join('')+'<small>Истории собраны из ваших поездок. В игровых диалогах есть вымышленные фразы.</small>',[['Готово',ret]],'settings')
- labels.forEach(([k])=>$('#opt'+k).onchange=e=>{prefs[k]=e.target.checked;write('options',prefs);if(!prefs.sound)anchorAudio?.pause();if(k==='eco'){reduced=prefs.eco;resize()}})
+ const quality=document.createElement('div')
+ quality.className='weatherRow'
+ const update=()=>[...quality.children].forEach((b,i)=>b.classList.toggle('active',i===(reduced?0:high?2:1)))
+ for(const [i,name] of ['Лёгкая','Обычная','Детальная'].entries()){
+   const b=document.createElement('button');b.textContent=name;quality.append(b)
+   b.onclick=()=>{
+     reduced=prefs.eco=i===0;high=prefs.high=i===2
+     resize();update();write('options',prefs)
+   }
+ }
+ $('#panel h2').after(quality);update()
+ labels.forEach(([k])=>$('#opt'+k).onchange=e=>{prefs[k]=e.target.checked;write('options',prefs);if(!prefs.sound)anchorAudio?.pause()})
 }
 function restartDay(){
  panel('Текущее задание будет сброшено','Начать день заново?','',
    [['С начала дня',()=>start({...progress,day:state.day,yesterday:state.yesterday,bonds:state.bonds,replay:state.replay,player:state.player})],['Назад',pause]])
 }
 function pause(){
+ if(state.online)return net.lobby()
  if(state.wild){
    checkpoint()
    panel('День '+state.wild.day+' · '+crew[state.player].name,'Свободное выживание',
@@ -1660,9 +1680,9 @@ function rangeMenu(){
    'За центр и попадания подряд — бонус. Рекорд '+top+' очков.</small>',
    [['Начать турнир',()=>startTour()],['В меню',title]],'range')
 }
-function startTour(game=new Tournament(prefs.easy)){
- const sport=state.cup==='range',id=sport?state.player:prefs.player
- state={...progress,day:4,stage:0,x:6,z:-1.7,yaw:pi,replay:true,range:true,cup:sport?'range':null}
+function startTour(game=new Tournament(prefs.easy),onlineId=net.id){
+ const sport=state.cup==='range',id=onlineId??(sport?state.player:prefs.player)
+ state={...progress,online:onlineId!=null,day:4,stage:0,x:6,z:-1.7,yaw:pi,replay:true,range:true,cup:sport?'range':null}
  cast(id);walking=0
  match={shoot:true,tour:game,aim:7.95,height:Y+1.6,elevation:0,down:[],flight:0}
  setMode('minigame')
@@ -1676,6 +1696,7 @@ function updateTour(){
  const dx=aKey('KeyD','ArrowRight')-aKey('KeyA','ArrowLeft')
  const dy=aKey('KeyW','ArrowUp')-aKey('KeyS','ArrowDown')
  const event=g.tick(dt,dx,dy)
+ if(state.online&&event==='hit')net.score({hit:true})
  if(event)tone(event==='hit'?1120:176,.2,.11,event==='hit'?521:61)
  if(event&&(g.complete||!g.ammo)){
    const more=g.complete&&g.rack<2&&g.ammo>0
@@ -1690,7 +1711,7 @@ function updateTour(){
    panel('Рогатка · '+g.score+' очков',more?'Стойка пуста!':g.hits===9?'Девять из девяти!':'Камешки кончились',
      '<p>Сбито '+g.hits+' из 9. Лучшая серия — '+g.best+'. Осталось выстрелов — '+g.ammo+'.</p><p>'+
      (more?(g.rack===0?'Банки повесили на верёвки. Теперь целься немного впереди.':'Следи за ветром. Снос фиксируется в момент выстрела.'):'Рекорд в этом режиме — '+best+'.')+'</p>',
-     [[more?'Дальше':'Ещё турнир',()=>{if(more){g.rack++;g.resetRack();startTour(g)}else startTour()}],['В меню',title]],'range')
+     [[more?'Дальше':'Ещё турнир',()=>{if(more){g.rack++;g.resetRack();startTour(g)}else startTour()}],[state.online?'К компании':'В меню',state.online?net.back:title]],'range')
    return
  }
  const shot=g.shot
@@ -1874,6 +1895,7 @@ function supper(meal,joke){
 function interact(){
  if(mode==='minigame'){if(match.carry){hoist();return}if(match.skip){match.skip.press();return}if(match.shoot){shoot();return}if(match.fish){angling.press();return}if(match.sup||match.cup&&match.tug)return;if(match.balance){match.side=match.lean>0?-1:1;match.held=.22}else hit();return}
  if(mode!=='play')return
+ if(state.online)return net.lobby()
  if(state.wild){stopAuto();return life.act()}
  if(D(target())>radius()){
   if(nearDog()){earn('dog');petStart=t;petUntil=t+9;notify('Тайга виляет хвостом и идёт за тобой.');tone(190,.16,.12,80);return}
@@ -1932,6 +1954,7 @@ function wildRoute(){
  return [...path,end]
 }
 function navigate(){
+ if(state.online)return net.lobby()
  if(auto||D(target())<=radius()*.8){stopAuto();return}
  if(state.wild){route=wildRoute();auto=true;return}
  let {day:d,stage:n}=state
@@ -1968,6 +1991,7 @@ function navigate(){
  auto=true
 }
 function mapView(embed=false){
+ if(state.online)return net.lobby()
  if(state.wild&&!embed)return life.map()
  const path=(arr)=>arr.map(a=>a.join(',')).join(' ')
  let p=target(),x=state.x,z=state.z
@@ -2039,7 +2063,13 @@ $('#people').onclick=life.team
 $('#mapbtn').onclick=()=>{if(mode==='play')mapView()}
 $('#pause').onclick=()=>{if(mode==='play')pause();else if(mode==='minigame')cancelRound()}
 onkeydown=e=>{
+ if(mode==='ride'){
+   keys[e.code]=1
+   if(e.code==='Escape')title()
+   return
+ }
  if(e.repeat)return
+ if(e.code==='KeyL'&&mode==='play'&&!state.aboard){state.beam=!state.beam;notify(state.beam?'Налобник включён':'Налобник в автоматическом режиме',2);return}
  if(mode==='drive'){
    if(e.code==='ArrowUp'||e.code==='KeyW')journey.boost=true
    if(e.code==='Escape')$('#skip').click()
@@ -2058,6 +2088,7 @@ onkeydown=e=>{
    if(['Space','Enter','KeyE'].includes(e.code)){e.preventDefault();match.tour.press()}
    return
  }
+ if(state.online&&mode==='play'&&e.code==='KeyG')net.wave()
  if(state.wild&&mode==='play'&&e.code==='KeyB'){life.bag();return}
  if(state.wild&&mode==='play'&&e.code==='KeyC'){life.team();return}
  if(state.wild&&mode==='wild'&&['KeyB','KeyM','KeyC'].includes(e.code)){resume();return}
@@ -2066,7 +2097,7 @@ onkeydown=e=>{
  if(mode==='sports'&&e.code==='Escape'){$('.actions button:last-child').click();return}
  if(mode==='vignette'&&e.code==='Escape'&&['A','B','car'].includes(cut)){state.wild?resume():title();return}
  if(mode==='detail'&&e.code==='Escape'){title();return}
- if(mode==='range'&&e.code==='Escape'){title();return}
+ if(mode==='range'&&e.code==='Escape'){state.online?net.back():title();return}
  if(mode==='tackle'){if(e.code==='Escape')angling.quit();return}
  if(match?.fish&&mode==='minigame'){
    if(e.code==='Escape')angling.quit()
@@ -2077,7 +2108,7 @@ onkeydown=e=>{
   if(['chapters','stroll','journal','choose','chat'].includes(mode)){$('.actions button:last-child').click();return}
   if(mode==='play')pause()
   else if(['pause','map','minigame'].includes(mode))cancelRound()
-  else if(mode==='settings')$('#panel button').click()
+  else if(mode==='settings')$('#panel .actions button').click()
   return
  }
  if(mode==='map'&&e.code==='KeyM'){resume();return}
@@ -2087,11 +2118,11 @@ onkeydown=e=>{
  if(mode!=='play')return
  if(e.code==='KeyM')mapView()
  if(e.code==='KeyF')navigate()
- if(e.code==='KeyP')photo()
+ if(e.code==='KeyP'&&!state.online)photo()
  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code))stopAuto()
 }
 onkeyup=e=>{if(match?.skip&&['Space','Enter','KeyE'].includes(e.code))match.skip.release();if(match?.tour&&['Space','Enter','KeyE'].includes(e.code))match.tour.release();if(journey&&(e.code==='ArrowUp'||e.code==='KeyW'))journey.boost=false;delete keys[e.code];if(match?.fish&&['KeyE','Enter','Space'].includes(e.code))angling.release()}
-onblur=()=>{keys={};if(match?.skip?.phase==='draw'){match.skip.phase='ready';match.skip.charge=0}if(match?.balance){match.held=0;match.brace=false}if(match?.tour){match.tour.held=false;match.tour.draw=0;match.pointer=null}angling.clear();resetStick();if(mode==='play')pause()}
+onblur=()=>{keys={};if(match?.skip?.phase==='draw'){match.skip.phase='ready';match.skip.charge=0}if(match?.balance){match.held=0;match.brace=false}if(match?.tour){match.tour.held=false;match.tour.draw=0;match.pointer=null}angling.clear();resetStick();if(mode==='play'&&!state.online)pause()}
 function nearestFriend(){
  let best=null,limit=2.9
  for(const f of friends){
@@ -2115,13 +2146,22 @@ function updateHud(){
  $('#aim').hidden=state.free&&!state.wild||len<radius()||mode==='minigame'||t<petUntil&&t-petStart<3.2
  $('#arrow').style.transform='rotate('+(cameraYaw-Math.atan2(p[0]-state.x,p[1]-state.z))+'rad)'
  $('#speech').hidden=toastEnd<t||mode==='minigame'||at(2,2)
- $('#legend').textContent=mode==='minigame'?'Esc · отменить попытку':'WASD · ходить    /    мышь · обзор    /    E · действие    /    F · маршрут    /    M · карта'
+ $('#legend').textContent=mode==='minigame'?'Esc · отменить попытку':'WASD · ходить    /    мышь · обзор    /    E · действие    /    F · маршрут    /    M · карта    /    L · свет'
  $('#mapbtn').hidden=mode==='minigame';$('#auto').hidden=mode==='minigame'||len<=radius()*.8
  $('#auto').textContent=auto?'Стоп':state.aboard?'Плыть':'Идти'
  $('#pause').textContent=mode==='minigame'?'×':'II'
  if(mode!=='play')return
+ if(state.online){
+   $('#day').textContent=crew[state.player].name+' · В сети'
+   $('#legend').textContent='WASD · ходить    /    G · помахать    /    E · компания'
+   $('#mission').textContent='Лагерь на Шалозере'
+   $('#hint').textContent='Кнопка «Компания» откроет занятия и приглашение.'
+   $('#tips').hidden=false;$('#auto').hidden=$('#mapbtn').hidden=true
+   $('#use').textContent=touch?'Компания':'E · Компания'
+   return
+ }
  if(state.wild){
-   $('#legend').textContent='WASD · ходить    /    E · действие    /    F · маршрут    /    M · карта    /    B · рюкзак    /    C · компания'
+   $('#legend').textContent='WASD · ходить    /    E · действие    /    F · маршрут    /    M · карта    /    L · свет    /    B · рюкзак    /    C · компания'
    life.hud();return
  }
  const talk=!auto&&!state.aboard&&!at(0,1)&&!at(0,2)&&nearestFriend()
@@ -2140,6 +2180,7 @@ const hours=[
  [10,12,14,15,16,18],[9,11,13,17],[9,14,18,21],[10,14,19]
 ]
 function clockHour(){
+ if(state.online)return state.hour??8
  if(state.fishing)return state.afterFish.hour??20.25
  if(at(1,4))return 20.25
  if(state.free)return state.hour
@@ -2156,6 +2197,12 @@ function move(){
   const head=Math.atan2(dx,dz)
   cameraYaw=smoothAng(cameraYaw,head,cl(dt*3.4,0,1));camTilt=lerp(camTilt,state.aboard?.32:.2,dt*4)
  }
+ if(state.aboard&&!auto&&!state.online){
+   const b=state.coast??={x:0,z:0}
+   const ease=1-Math.exp(-dt*(hypot(dx,dz)>.01?2.45:3.2))
+   b.x=lerp(b.x,dx,ease);b.z=lerp(b.z,dz,ease)
+   dx=b.x;dz=b.z
+ }else state.coast=null
  const power=min(1,hypot(dx,dz))
  walking=lerp(walking,power,min(1,dt*13))
  speed=(state.aboard?auto?39:28:state.day===0&&[1,2].includes(state.stage)?4.5:auto?9:aKey('ShiftLeft','ShiftRight')||touch?7.4:4.7)
@@ -2216,13 +2263,15 @@ function stepScene(){
  const {x,z,day,stage:n,aboard}=state
  const intro=mode==='title'||mode==='finish'||mode==='settings'&&back==='title'
  const y=aboard?0:height(x,z),carrying=day===0&&n>=1&&n<=2,hunt=day===3&&n>0&&n<6
- const skyState=weather.update(intro?-1:day,intro?(mode==='finish'?8:19.8):clockHour(),dt,t,intro?0:x,intro?0:z,state.wild?intensity(state.wild):(state.rain||state.fishing&&state.afterFish.rain||day===4&&n<4)&&!intro?.92:0)
+ const skyState=weather.update(intro?-1:day,intro?(mode==='finish'?8:19.8):clockHour(),dt,t,intro?0:x,intro?0:z,state.wild?intensity(state.wild):(state.rain||state.fishing&&state.afterFish.rain||!state.online&&day===4&&n<4)&&!intro?.92:0)
  const {rain,night,dusk}=skyState
  glass.opacity=.87*dusk
  lamp.intensity=4+dusk*17
  const near=Math.max(0,1-land(x,z)/23)
- const soundSpeed=match?.motor ? .32+.21*hypot(match.driveX,match.driveY) : walking
- mixSound?.(prefs.sound&&!document.hidden&&['play','minigame','drive'].includes(mode),t,journey?1:soundSpeed,aboard,near,cl(1-hypot(x,z)/11,0,1),rain,at(3,3)&&D(target())<50,!!journey)
+ const soundSpeed=mode==='ride'?trip.speed:match?.motor ? .32+.21*hypot(match.driveX,match.driveY) : walking
+ mixSound?.(prefs.sound&&!document.hidden&&['play','minigame','drive','ride'].includes(mode),t,journey?1:soundSpeed,aboard,near,cl(1-hypot(x,z)/11,0,1),rain,at(3,3)&&D(target())<50,!!journey,mode==='ride'?!trip.large:aboard&&day!==5?2:0,
+   !aboard&&(hypot(x,z)<5||cabins.some(c=>hypot(c.position.x-x,c.position.z-z)<3)),
+   !!state.wild&&Object.values(state.wild.work).some(w=>w.job==='pan')&&hypot(x,z)<10,match?.pull||0)
  renderer.shadowMap.enabled=!prefs.eco
  sun.castShadow=!aboard&&!prefs.eco
  const wooded=cl((land(x,z)-12)/40,0,1)*cl((hypot(x,z)-10)/24,0,1)
@@ -2259,7 +2308,7 @@ function stepScene(){
  cord.visible=towing
  if(towing)cord.children.forEach((link,i)=>link.position.y=.52-(.24-.19*min(1,match?.pull||0))*sin(i/14*pi))
 
- waves.visible=aboard&&walking>.1&&!at(2,2);waves.position.set(x,.04+.01*cos(t*4),z);waves.rotation.y=state.yaw;waves.scale.z=1+.1*sin(t*6)
+
  const shots=!!match?.shoot,tour=match?.tour
  backstop.visible=shots
  crossbar.visible=!!tour?.rack
@@ -2292,7 +2341,16 @@ function stepScene(){
    hero.visible=false
    const start=new V(7.95+(match.aim-7.95)*.18,Y+1.61,.77)
    sling.position.copy(start);sling.position.y-=.53
-   sling.rotation.x=tour?.held?-tour.force*.37:0
+   const pull=tour?.held?tour.force:shots&&!tour?.49:0
+   sling.rotation.x=-pull*.16
+   pouch.position.set(0,.517-.046*pull,.025+.465*pull)
+   for(const band of slingBands){
+     const u=new V(band.userData.side*.18,.54,0)
+     band.position.copy(u).lerp(pouch.position,.5)
+     const dir=pouch.position.clone().sub(u)
+     band.scale.y=dir.length()
+     band.quaternion.setFromUnitVectors(new V(0,1,0),dir.normalize())
+   }
    if(pellet.visible){
      const u=1-match.flight/match.travel
      pellet.position.copy(start).lerp(new V(match.aim,match.height,-2.36),u)
@@ -2480,11 +2538,12 @@ function stepScene(){
  }
  pts.needsUpdate=true
  // Keep the path legible in the evening, without lighting up the forest.
- torch.intensity=!aboard&&!intro?night*90*cl((hypot(x,z)-10)/12,0,1):0
+ torch.intensity=!aboard&&!intro?(state.beam?128:night*90*cl((hypot(x,z)-10)/12,0,1)):0
  if(torch.intensity){
    const u=sin(cameraYaw),v=cos(cameraYaw)
    torch.position.set(x+u*.36,y+1.66,z+v*.36)
-   torch.target.position.set(x+u*5,height(x+u*5,z+v*5),z+v*5)
+   const reach=cl(7.5-camTilt*6,2.1,10)+.11*sin(t*4)
+   torch.target.position.set(x+u*reach,height(x+u*reach,z+v*reach)+.18+.056*walking*sin(stepT),z+v*reach)
  }
  fireLight.intensity=burn*((state.evening||state.wild&&dusk>.35?28:10)+3*sin(10*t))
  waterMat.uniforms.time.value=t
@@ -2557,8 +2616,69 @@ function stepScene(){
  }
  drawSkipping(match?.skip,camera,hero,x,z)
  renderSpinning({m:match?.fish?match:null,hero,friends,boat,tow,state,t,camera,waterMat})
+ const throttle=aboard?(match?.fish?min(1,hypot(match.driveX,match.driveY)*.28):match?.tug?min(1,match.throttle):walking):0
+ if(mode==='ride'){
+   marker.visible=false
+   boat.visible=trip.large;tow.visible=!trip.large
+   for(const c of [boat,tow]){c.position.set(x,0,z);c.rotation.y=state.yaw}
+ }
+ floatHull(boat,t,dt,mode==='ride'&&trip.large?trip.speed:throttle,waterMat,0)
+ floatHull(tow,t,dt,mode==='ride'&&!trip.large?trip.speed:!match?.fish&&day!==5?throttle:0,waterMat,1,towing)
+ if(mode==='ride')trip.pose(camera,state,t)
+ else if(aboard&&!match?.fish&&!at(2,2)&&!match?.skip){
+   // Anchor each passenger to the bank, including heel on turns.
+   for(const person of crew){
+     const {m}=person
+     if(!m.visible||state.wild?.work[person.id])continue
+     const ship=m.position.distanceTo(boat.position)<m.position.distanceTo(tow.position)?boat:tow
+     const yaw=ship.rotation.y
+     const d=(m.position.x-ship.position.x)*sin(yaw)+(m.position.z-ship.position.z)*cos(yaw)
+     const aft=d< -1
+     m.position.copy(ship.localToWorld(new V(aft?-.23:0,.085,d)))
+     m.quaternion.copy(ship.quaternion)
+     if(d>1)m.rotateY(pi)
+     if(aft&&!towing){
+       m.userData.hands[1].rotation.x=.44
+       if(m.userData.elbows)m.userData.elbows[1].rotation.x=-.24
+     }
+   }
+   if(towing){
+     const start=boat.localToWorld(new V(.53,.61,-2.14)),end=tow.localToWorld(new V(.11,.724,2.77))
+     cord.position.copy(start);cord.rotation.y=Math.atan2(start.x-end.x,start.z-end.z)
+     const distance=hypot(start.x-end.x,start.z-end.z)
+     cord.children.forEach((link,i)=>{
+       const f=i/13
+       link.position.set(0,(end.y-start.y)*f-(.31-.23*min(1,match?.pull||0))*sin(f*pi),-distance*f)
+       link.rotation.x=(i%2?pi/2:0)+sin(t*3+i*.4)*.1
+     })
+   }
+ }
  if(intro)for(const f of friends)if(f.m.position.distanceTo(camera.position)<4.8)f.m.visible=false
  if(mode==='chat'){crew[closeUp.speaker].m.visible=false;marker.visible=false}
+ if(state.online&&mode==='play'){
+   marker.visible=false
+   function greeting(m){
+     const u=m.userData
+     u.hands[1].rotation.set(-2.41,0,.7+.19*sin(11*t))
+     if(u.elbows)u.elbows[1].rotation.set(-.42,0,-.52+.22*cos(t*11))
+   }
+   if(net.waving)greeting(hero)
+   for(const f of friends){
+     const remote=net.players.find(p=>p.id===f.id)
+     if(!remote)continue
+     const m=f.m
+     m.visible=remote.online&&remote.activity!=='fish'
+     if(!m.visible)continue
+     const point=new V(remote.x,height(remote.x,remote.z),remote.z)
+     const last=m.userData.networkPosition??=point.clone()
+     if(last.distanceTo(point)>5)last.copy(point)
+     m.position.copy(last.lerp(point,min(1,dt*12)))
+     m.rotation.y=remote.yaw
+     animateMan(m,t*8,remote.walk)
+     if(remote.gest)greeting(m)
+     if(remote.activity==='range')for(const h of m.userData.hands)h.rotation.x=remote.shot?-1.52:-1.04
+   }
+ }
  if(mode==='vignette')renderCut()
  else for(const c of cabins)if(abs(c.position.x-camera.position.x)<2.78&&abs(c.position.z-camera.position.z)<2.1){
    bulb.position.copy(c.position).add(new V(0,2.31,.45));bulb.intensity=7
@@ -2574,10 +2694,16 @@ function tickRound(){
 function run(now){
  // Still panels need only an occasional background frame. The gameplay clock
  // stays separate from the render cap.
- const interval=mode==='title'||mode==='chat'||mode==='detail'?1000/30:['play','minigame','photo','drive'].includes(mode)?0:100
+ const interval=mode==='title'||mode==='chat'||mode==='detail'?1000/30:['play','minigame','photo','drive','ride'].includes(mode)?0:100
+ if(mode==='network'&&lastMode===mode){
+   // Static room panels don't need another lake render on every packet.
+   last=now;requestAnimationFrame(run);return
+ }
  if(mode===lastMode&&now-lastDraw<interval){requestAnimationFrame(run);return}
  lastDraw=now;lastMode=mode
  dt=cl((now-last)/1000,0,.064);last=now;t+=dt
+ net.update();if(match?.fish&&state.online)net.sync(match)
+ if(mode==='ride')trip.step(state,keys,dt)
  if(mode==='drive')driveTick()
  if(mode==='play'){
    move();chatWhileMoving();overhear()
@@ -2597,7 +2723,7 @@ function run(now){
    return
  }
  stepScene()
- weather.reflect(renderer,camera,state.aboard||land(state.x,state.z)<30,t,prefs.eco)
+ weather.reflect(renderer,camera,state.aboard||land(state.x,state.z)<30,t,prefs.eco,high)
  if(mode==='chat'){focusCamp();closeUp.draw(dt)}
  else renderer.render(scene,camera)
  requestAnimationFrame(run)
@@ -2605,4 +2731,5 @@ function run(now){
 Promise.all([castReady,laikaReady,fishReady,trailReady]).then(()=>{
  title()
  requestAnimationFrame(run)
+ net.entry()
 })

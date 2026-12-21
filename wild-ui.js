@@ -1,3 +1,4 @@
+import {targets,closeWeek,weekReport} from './awards.js'
 import {week} from './week.js'
 import {moments,coldLines,wetLines} from './moments.js'
 import {jobs,duties,jobName} from './camp.js'
@@ -62,7 +63,7 @@ export function wildUI(api){
    opts.push([old?'Начать заново':'Встать с нар',()=>old?panel('Свободное выживание','Новая поездка?','<p>Прежний свободный мир заменится. Сюжетная неделя останется на месте.</p>',[['В лагерь',fresh],['Назад',menu]],'wild'):fresh()],
      ['Герой · '+names[id],()=>choose(menu)],['В меню',title])
    panel('Шалозеро  /  Без ограничения дней','Свободное выживание',
-     '<div class="wildCover"><img src="'+api.portrait(id)+'" alt=""><div><b>'+names[id]+' · '+api.room(id)+'</b><br>Шесть друзей, две лодки и ни одного обязательного задания.</div></div>'+
+     '<div class="wildCover"><img src="'+api.portrait(id)+'" alt=""><div><b>'+names[id]+' · '+api.room(id)+'</b><br>В дневнике выбери затею на неделю. После семи ночей узнаешь, кто отличился. Можно остаться ещё.</div></div>'+
      '<p>Загляни под тент, раздели завтрак и реши, куда идти. На карте можно проложить маршрут. В рюкзаке — всё, что делите на шестерых.</p>'+
      '<small>Позови друга с собой, узнай его затею. На карте выбери «Боровина» для встречи с медведем. Собери шесть историй в дневнике. В меню время стоит. У этого режима своё сохранение.</small>',opts,'wild')
  }
@@ -136,13 +137,17 @@ export function wildUI(api){
  }
  function diary(){
    const a=w(),v=a.totals
-   const opts=[['Компания',team]]
+   const g=targets(a)[a.goal??0]
+   const opts=[['Компания',team],['Затея недели',()=>view('Что успеем за неделю?',
+     '<small>Общий зачёт идёт до седьмой ночи. При смене цели сделанное останется в зачёте.</small>',
+     targets(a).map(({name,done,max,task},i)=>[name+' · '+done+'/'+max+' · '+task,()=>{a.goal=i;save();diary()}]),diary)]]
+   if(a.recap)opts.push(['Номинации',()=>view('Кто отличился',weekReport(a.recap),[],diary)])
    if(a.journal.length)opts.push(['Прошедшие дни',()=>{
      const log=a.journal.map(d=>'<p><b>День '+d.day+'</b> · Сон '+d.hours+' ч · Настрой '+d.cheer+'<br>'+(d.ate?'Ели все вместе.':'Каждый ел сам.')+(d.raid?' Был налёт ворон.':'')+(d.late?' Договорили до четырёх.':'')+
        (d.woods?' '+({cup:'Стакан Чиха остался в лесу.',saved:'Стакан и Чих спасены.',detour:'Обошли ручей.',tracks:'Повернули на шум тропы.'}[d.woods]||''):'')+'</p>').join('')
      view('Последние семь ночей','<div class="log">'+log+'</div>',[],diary)
    }])
-   view('Наши истории','<div class="memories">'+outings.map(([label,objective],id)=>'<div class="'+(a.album[id]?'found':'')+'"><img src="'+api.portrait(id)+'"><span><b>'+(a.album[id]?'✓ ':'')+label+'</b><small>'+names[id]+' · '+objective+'</small></span></div>').join('')+
+   view('Наши истории','<p><b>'+g.name+' · '+g.done+'/'+g.max+'</b><br>'+g.task+'</p><div class="memories">'+outings.map(([label,objective],id)=>'<div class="'+(a.album[id]?'found':'')+'"><img src="'+api.portrait(id)+'"><span><b>'+(a.album[id]?'✓ ':'')+label+'</b><small>'+names[id]+' · '+objective+'</small></span></div>').join('')+
    '</div><small>Играй за героя или возьми его с собой. Вечером загляни к костру. Новые истории остаются здесь после сна.</small>'+
    '<p class="wildTotals">Общих трапез '+v.meals+' · Рыб '+v.fish+' · Дел друзей '+v.jobs+' · Налётов '+v.raids+'</p>'+
    '<div class="log">'+htmlLog(a)+'</div>',opts,bag)
@@ -179,7 +184,15 @@ export function wildUI(api){
  function talk(id){
    const a=w(),mine=a.mate===id,job=a.work[id],prefs=ctx().prefs
    const recent=a.replies?.[id]
-   const remark=prefs.tease&&(a.heat<34?coldLines[id]:rainAt(a)?wetLines[id]:null)
+   const memory=[
+     a.woods==='cup'&&'Кто к ручью пойдёт, заберите стакан. Я за ним точно не пойду.',
+     s().afterFish?.records?.length&&'Уже пахнет рыбой. Где встал, на камнях? Только честно.',
+     a.found&&'Я уже за черникой собрался, а ты опять в машине нашёл.',
+     a.totals.treats&&'А сколько кусочков было бы по акции «два по цене одного»?',
+     a.journal[0]?.late&&'В четыре утра я даже научился спать с открытыми глазами.',
+     a.totals.raids&&'Сейчас накрою стол. В обоих смыслах.'
+   ][id]
+   const remark=prefs.tease&&(a.heat<34?coldLines[id]:rainAt(a)?wetLines[id]:memory)
    const greet=job?('Закончу к '+clock(job.end)+'.'):remark|| (mine?'Я с тобой. '+outings[id][1]+' — вот что я предлагаю.':
      (prefs.tease?a.last[id]:null))|| (prefs.tease?outings[id][2]:'Чем помочь?')
    const opts=[]
@@ -264,8 +277,10 @@ export function wildUI(api){
    if(forced){change(a,{power:25,thirst:32,hunger:28,mood:-6});a.time=1680}
    const report=night(a,late)
    s().aboard=false;move(target('bed'),a.player===0||a.player===5?2.05:-1.85)
-   sync();save()
    const day=a.day-1
+   if(day%7===0)closeWeek(a,s().afterFish)
+   sync();save()
+   if(day%7===0)return panel('Семь ночей на Шалозере','Кто отличился',weekReport(a.recap),[['Проснуться · ещё неделя',resume],['Дневник',diary],['В меню',title]],'wild')
    panel('День '+day+' · '+api.room(a.player),forced?'Ребята довели до нар':late?'Договорили до четырёх':'До утра',
      '<p>'+report.hours+' ч сна · Настрой '+report.cheer+'/100</p><p>'+(report.ate?'Вчера за столом собрались все шестеро.':'Вчера каждый ужинал сам по себе.')+(report.raid?' Вороны тоже были.':'')+'</p>'+
      '<small>'+today(a)+' · Впереди ещё целый день.</small>',[['Проснуться',resume],['Дневник',diary]],'wild')
@@ -327,9 +342,11 @@ export function wildUI(api){
      if(n&&l.spot===0&&award(1))return
      resume();notify('Улов в рюкзаке · '+a.bag.fish+'.');return
    }
+   if(kind==='range')a.totals.bestShots=Math.min(a.totals.bestShots||Infinity,s().shots)
+   if(kind==='sup')a.totals.sup=(a.totals.sup||0)+1
    if(kind==='range')return back(25,{mood:8},'Банки сбиты. Выстрелов — '+s().shots+'.',3)
    if(kind==='sup')return back(55,{power:-12,heat:-20,mood:24},'Девять секунд вшестером. Теперь бы согреться!')
-   if(kind==='divide'){a.bag.bar--;return back(8,{hunger:13,mood:16},'Всем по три кусочка.',5)}
+   if(kind==='divide'){a.totals.treats=(a.totals.treats||0)+1;a.bag.bar--;return back(8,{hunger:13,mood:16},'Всем по три кусочка.',5)}
    const n=a.mate===2||a.player===2?3:2
    a.bag[kind]+=n;a.today[kind]=true;a.mark='table'
    back(45,{power:-6},(kind==='fruit'?'Черника':'Лисички')+' +'+n+'.',kind==='fruit'?2:null)

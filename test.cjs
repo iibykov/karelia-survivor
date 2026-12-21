@@ -559,7 +559,11 @@ function testWild(){
  go('fire');label(a.fire?'Подложить':'Разжечь');label('Посидеть')
  check(a.album[4]&&document.querySelector('#panel h2').textContent==='Вся компания!','all stories')
  label('Дальше')
- for(let i=0;i<5;i++){go('bed');label('Спать');label('Проснуться')}
+ for(let i=0;i<5;i++){
+   go('bed');label('Спать')
+   if(a.day===8)check(a.recap?.week===1&&a.recap.results.length>0&&document.querySelector('#panel').innerText.includes('Кто отличился'),'weekly awards')
+   label('Проснуться')
+ }
  check(a.day===8&&a.journal.length===7,'free play after a week')
  go('pine');stepScene()
  label('Прислушаться');stepScene()

@@ -229,7 +229,7 @@ button:disabled{opacity:.52}
 #lineBar i{position:absolute;top:-3px;bottom:-3px;border-radius:3px;background:#a2e3a9;width:6px;transform:translateX(-50%)}
 #spin[data-phase=tangle] #windUp{background:#ff9869}
 @media(max-width:600px),(max-height:520px){#sector{top:72px;left:7px;width:157px;padding:4px}#risk{font-size:11px}}
-@media(max-width:600px){#spin:has(#sector:not([hidden])) #crewTalk{top:207px}}
+@media(max-width:600px){#spin:has(#sector:not([hidden])) #crewTalk{top:228px;pointer-events:none}}
 .contest #meters{bottom:6%;width:min(370px,93vw)}
 .contest #legend,.contest #aim,.contest #speech{display:none}
 .contest #hint{display:block;color:#ffda8b}
@@ -415,6 +415,36 @@ button:disabled{opacity:.52}
 #veil.detail h2{font-size:24px}
 #veil.detail button{padding:10px 14px;min-width:42px}
 @media(max-width:800px){#veil.detail #panel{gap:7px}#veil.detail button{font-size:13px;padding:8px;min-height:37px}#veil.detail .actions{gap:5px}}
+#seats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#seats button{background:#ffffff10;color:#fff;border:2px solid transparent;padding:8px}
+#seats button[aria-pressed=true]{border-color:#ffce72;color:#ffce72}
+#seats img{width:62px;display:block;margin:0 auto 6px;border-radius:50%}
+.netField,#netPlayers div{display:flex;align-items:center;gap:8px;margin:12px 0;justify-content:space-between;font-size:14px}
+.netField input{user-select:text;-webkit-user-select:text;min-width:0;flex:1;padding:11px;background:#102e2a;color:white;border:1px solid #fff4;border-radius:10px;font-size:16px}
+#netPlayers div{border-bottom:1px solid #fff2;padding:6px 0}
+#netPlayers b,#netError{color:#ffd27b}
+#netHelp{position:fixed;bottom:42%;right:12px;z-index:4;font-size:13px}
+@media(max-height:520px){body:has(#spin:not([hidden])) button#roomBar{top:52px;bottom:auto;right:9px;font-size:10px;padding:5px}}
+#roomBar{position:fixed;right:13px;top:78px;z-index:4;font-size:13px;color:#ffdf91;background:#052723de;border:1px solid #f1c25b77}
+body:has(#spin:not([hidden])) #roomBar{top:auto;bottom:15px}
+@media(max-width:850px){#roomBar{font-size:11px;padding:8px;top:57px}body:has(#spin:not([hidden])) #roomBar{bottom:255px}}
+#helmsman{position:fixed;inset:0;pointer-events:none;background:linear-gradient(to top,#081c2080,transparent 16%)}
+#helmsman header{background:#092b29dc;position:absolute;top:3%;left:2%;padding:14px 21px;border-radius:16px;display:grid;gap:3px}
+#helmsman b{font:700 27px Georgia}#helmsman small{color:#ffdc91;letter-spacing:1.5px;text-transform:uppercase;font-size:10px}#helmsman span{font-size:12px}
+#helmsman nav{position:absolute;bottom:4%;display:flex;flex-wrap:wrap;width:100%;justify-content:center;gap:7px}
+#helmsman button{padding:10px 15px;font-size:14px}#helmsman button+button{background:#0b302bec;border:1px solid #fff3;color:#fffae9}
+@media(max-width:850px){body:has(.contest:not([hidden])) #roomBar{top:103px}#helmsman button{font-size:12px;padding:8px}}
+#helmsman button.rudder{position:absolute;bottom:max(25%,120px);width:53px;height:53px;border-radius:50%;font-size:19px;color:#ffdd91;background:#082621c9;border:1px solid #fff4}
+@media(min-width:721px) and (max-height:900px){
+ .title .actions{max-width:605px;gap:8px}
+ .title button{font-size:15px;padding:10px 15px}
+ .title .sub{margin-bottom:20px}
+}
+@media(max-width:600px){
+ .title .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .title .actions button{font-size:14px;padding:10px 6px}
+ .title .actions button:last-child:nth-child(odd){grid-column:span 2}
+}
 </style></head>
 <body><div id="seal" hidden role="status"></div>
 <div id="photobar" hidden>

@@ -102,7 +102,8 @@ export function swim(m,dt){
      const visibility=(log.leader===1&&!f.pike?.83:1)*[1.11,1,.89][log.gauge]
      const bonus=(m.id===1?1.32:1)*(m.easy?2.45:1)*(1+min(4,m.streak)*.24)
      const retry=f.again>t?3.5:1
-     const chance=m.action*(pack?.excited?1.85:f.pike&&gap<2.8?1.6:1)*retry*[.21,.38,.32][site]*(.4+pref)*flash*visibility*bonus*(1-gap/4.2)*(1-vertical/1.7)
+     const feeding=log.hour==null?1:log.hour<10||log.hour>=18&&log.hour<22?1.18:log.hour>=22?.63:log.rain?1.03:.86
+     const chance=feeding*m.action*(pack?.excited?1.85:f.pike&&gap<2.8?1.6:1)*retry*[.21,.38,.32][site]*(.4+pref)*flash*visibility*bonus*(1-gap/4.2)*(1-vertical/1.7)
      if(r()<1-exp(-chance*dt)){change(f,'follow');f.interest=f.pike?.12+.25*r():.47+r()*.94}
    }else if(f.state==='follow'){
      follows++

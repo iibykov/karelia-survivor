@@ -1,0 +1,63 @@
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const {chromium}=require('playwright-core')
+const {createGame}=require('./server.cjs')
+async function run(){
+ const errors=[]
+ // Render the same game with a deterministic clock so three SwiftShader clients
+ // can share the GPU. Networking still runs through actual browser WebSockets.
+ const src=fs.readFileSync('game.js','utf8').replace('requestAnimationFrame(run)\n net.entry()', 'net.entry()')
+ const hooks=`
+ window.frame=(count=0)=>{
+   for(let j=0;j<count;j++){dt=.045;t+=dt;net.sync(match);if(mode==='minigame')tickRound()}
+   net.update();net.sync(match);net.sendPose();stepScene();renderer.render(scene,camera)
+   return match?.fish?match.lines.map(l=>l?.length):match?.tour?.hits
+ }`
+ const js=require('esbuild').buildSync({loader:{'.png':'dataurl'},define:{__LOCAL_CAST__:'null',__TRAIL_GLB__:'null'},stdin:{contents:src+hooks,resolveDir:process.cwd()},bundle:true,format:'iife',write:false}).outputFiles[0].text
+ const server=createGame(process.env.REAL?fs.readFileSync('online.html'):fs.readFileSync('index.html','utf8').replace('/*BUNDLE*/',()=>js.replace(/<\/script/gi,'<\\/script')))
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ const url='http://127.0.0.1:'+server.address().port
+ const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--mute-audio','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+ try{
+ const click=(p,t)=>p.getByText(t,{exact:true}).first().click()
+ const shot=(p,n)=>process.env.SHOTS?p.screenshot({path:process.env.SHOTS+n+'.jpg'}):null
+ async function enter(link,id,phone=false){
+   const p=await b.newPage({viewport:phone?{width:412,height:850}:{width:1216,height:800},hasTouch:phone})
+   p.setDefaultTimeout(75000)
+   p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,600))})
+   p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(-600))})
+   await p.goto(link||url)
+   if(!link)await click(p,'Играть по сети')
+   await p.locator('[data-hero="'+id+'"]').click()
+   await click(p,link?'Войти':'Создать комнату')
+   await p.waitForSelector('#invite')
+   console.log('joined',id)
+   return p
+ }
+ const a=await enter(null,5),link=await a.locator('#invite').inputValue()
+ const d=await enter(link,2),c=await enter(link,1,true)
+ await a.waitForFunction(()=>document.querySelectorAll('#netPlayers div').length===3)
+ await shot(a,'room')
+ for(const page of [a,d]){await click(page,'На рыбалку');await click(page,'К забросу')}
+ await click(c,'Рогатка')
+ await c.waitForSelector('#reticle')
+ await a.keyboard.down('Space');process.env.REAL?await a.waitForTimeout(1400):await a.evaluate(()=>frame(22));await a.keyboard.up('Space')
+ await c.keyboard.down('Space');process.env.REAL?await c.waitForTimeout(1700):await c.evaluate(()=>frame(20));await c.keyboard.up('Space')
+ if(!process.env.REAL){
+ await a.evaluate(()=>frame(25))
+ await c.evaluate(()=>frame(10))
+ await d.waitForTimeout(450)
+ const lines=await d.evaluate(()=>frame(2))
+ console.log('line lengths',lines)
+ assert.ok(lines[1]>0)
+ }else await a.waitForFunction(()=>document.querySelector('#roomBar')?.textContent.includes('Банки 1'))
+ await shot(d,'online');await shot(c,'phone')
+ console.log(await a.locator('#roomBar').innerText())
+ await d.locator('#roomBar').click()
+ await d.waitForFunction(()=>['рыбалка','рогатка','лагерь'].every(v=>document.querySelector('#netPlayers')?.innerText.includes(v)))
+ const scoreboard=await d.locator('#netPlayers').innerText()
+ console.log(scoreboard)
+ assert.match(scoreboard,/1 бан\./)
+ assert.deepEqual(errors,[])
+ }finally{await b.close();server.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

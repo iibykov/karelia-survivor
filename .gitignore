@@ -16,3 +16,5 @@ raw/
 
 # Local-only cast artwork and face fit
 cast.local.json
+online.html
+.wrangler/

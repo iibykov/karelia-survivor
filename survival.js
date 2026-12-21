@@ -66,6 +66,8 @@ function done(w,id){
      b.raw-=n;b.water+=n;line='Вскипятил воду. Кружек в запасе — '+b.water+'.';break
    }
  }
+ w.jobsBy??=Array(6).fill(0)
+ w.jobsBy[id]++
  w.totals.jobs++
  if(!automatic)bond(w,id)
  record(w,line,id)

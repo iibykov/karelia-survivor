@@ -1,15 +1,22 @@
 {
   "dependencies": {
     "esbuild": "^0.28.2",
-    "three": "^0.180.0"
+    "three": "^0.180.0",
+    "ws": "^8.23.4"
   },
   "name": "karelia",
   "private": true,
   "scripts": {
     "build": "node build.cjs",
-    "test": "node fish-test.cjs && node test.cjs"
+    "test": "node rooms-test.cjs && node fish-test.cjs && node test.cjs",
+    "online": "node build.cjs online.html",
+    "start": "node server.cjs",
+    "lan": "npm run online && node server.cjs --lan",
+    "edge": "npm run online && node -e \"const f=require('fs');f.mkdirSync('dist',{recursive:true});f.copyFileSync('online.html','dist/index.html')\"",
+    "test:online": "node online-test.cjs"
   },
   "devDependencies": {
-    "playwright-core": "^1.66.0"
+    "playwright-core": "^1.66.0",
+    "wrangler": "^4.176.2"
   }
 }

@@ -66,13 +66,16 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
  }
  if(id===0)clothPose(r,.08+.17*a+.39*crouch,.24+.17*a*sin(phase),.24-.17*a*sin(phase))
  const bias=show?1:.66+.34*sin(q*.28)
+ const shiftFeet=rest*sin(q*.64+id)*[.013,.018,.022,.02,.009,.016][id]
  const chikh=id===0
+ const characteristic=[.94,1.02,1.08,1.064,.91,1][id]
+ phase*=characteristic
  const stride=phase+[.018,.037,.081,.065,.028,.049][id]*sin(phase)
  const hip=balance+rest*(shift*bias+.009*sin(q*.64))+(chikh?-.033*sin(stride-.12):.023*sin(phase))*a
- body.position.set(hip,sit?-.435:mix(-.029-.005*bias,chikh?-.052-.016*cos(2*stride-.24):-.075-.029*cos(phase*2),a)-.184*crouch,-.168*crouch)
+ body.position.set(hip+shiftFeet,sit?-.435:mix(-.029-.005*bias,chikh?-.052-.016*cos(2*stride-.24):-.075-.029*cos(phase*2),a)-.184*crouch,-.168*crouch)
  body.rotation.set(0,-.116*cos(phase)*a,chikh?-.026*sin(stride)*a:0)
  spine.position.y=.948+.005*breathe
- spine.rotation.set((.039+.009*breathe+(chikh?.055:.122)*a+(sit?.066:0)),turn*rest+(chikh?.212*cos(stride-.32):.234*cos(phase))*a+.024*sin(q*.79),
+ spine.rotation.set((.039+.009*breathe+(chikh?.055:.122)*a+(sit?.066:0)),turn*rest+shiftFeet*2+(chikh?.212*cos(stride-.32):.234*cos(phase))*a+.024*sin(q*.79),
    hip*.96+.013*breathe)
  spine.scale.set(1+.008*breathe,1,1+.013*breathe)
  head.rotation.set(.036+.03*cos(q)-.095*a,-turn*rest*.91-.083*cos(phase)*a+(show?0:.24*sin(q*.51)*cos(q*.18)*rest),cant*rest-spine.rotation.z*.67+.018*cos(q))

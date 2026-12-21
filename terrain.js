@@ -29,7 +29,7 @@ function pathWidth(x,z) {
 
 // Bake the moss, leaf litter and wheel ruts once. A single texture lookup
 // replaces the large ochre triangles at the old 2 m terrain resolution.
-export function forestFloor(base,edge,pathD,trail) {
+export function forestFloor(base,edge,pathD,trail,rain) {
   const w=2272, h=832, data=new Uint8Array(w*h*4)
   for(let j=0;j<h;j++) {
     const z=j/8-80, bank=edge(z)
@@ -67,12 +67,13 @@ export function forestFloor(base,edge,pathD,trail) {
   map.needsUpdate=true
   const material=base.clone()
   material.onBeforeCompile=shader=>{
-    shader.uniforms.floorMap={value:map}
+    shader.uniforms.floorMap={value:map};shader.uniforms.wetGround=rain
     shader.vertexShader='varying vec2 floorUV;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\n floorUV=(position.xz+vec2(164.,80.))/vec2(284.,104.);')
     shader.fragmentShader=`varying vec2 floorUV;
       uniform sampler2D floorMap;
+      uniform float wetGround;
       float grain(vec2 st) {
         vec3 p=fract(st.xyx*.1031);
         p+=dot(p,p.yzx+33.33);
@@ -95,7 +96,15 @@ export function forestFloor(base,edge,pathD,trail) {
       float moss=.44*mossPatch(world*.76)+.30*mossPatch(world*3.)+.26*mossPatch(world*9.);
       vec3 carpet=mix(vec3(.049,.031,.018),vec3(.137,.226,.069),smoothstep(.25,.68,moss));
       carpet*=.77+.34*mossPatch(world*16.)+detail*.32*(grain(floor(cell))-.5);
-      diffuseColor.rgb=mix(mix(diffuseColor.rgb,soil.rgb,soil.a),carpet,woods);`)
+      diffuseColor.rgb=mix(mix(diffuseColor.rgb,soil.rgb,soil.a),carpet,woods);
+      float rut=abs(abs(world.y+5.+.22*sin(.37*world.x)+.22*cos(.12*world.x))-1.04);
+      float track=(1.-smoothstep(.06,.48,rut))*smoothstep(-2.,12.,world.x);
+      float pool=smoothstep(.55,.74,mossPatch(world*vec2(.35,1.34))+.22*wetGround)*track;
+      float wet=clamp(.17+.49*wetGround+.3*track,0.,1.);
+      diffuseColor.rgb*=1.-wet*.34;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.125,.142,.118)+vec3(.063,.089,.129)*mossPatch(world*18.),pool);
+      float needle=step(.992,grain(floor(world*vec2(12.,112.))))*detail;
+      diffuseColor.rgb+=needle*vec3(.105,.054,.018);`)
   }
   return material
 }

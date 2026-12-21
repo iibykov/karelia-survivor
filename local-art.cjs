@@ -2,7 +2,7 @@
 // at runtime, and never require trip photos to build the public edition.
 const fs=require('node:fs')
 const file='cast.local.json'
-const pack=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):null
+const pack=process.argv[2]!=='online.html'&&fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):null
 if(pack){
  for(const key of ['image','rear','shirts']){
    if(!pack[key]?.startsWith('data:image/png;base64,'))throw Error('Missing local artwork: '+key)

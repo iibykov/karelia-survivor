@@ -1,0 +1,8 @@
+{
+  "name": "karelia-survivor",
+  "main": "worker.js",
+  "compatibility_date": "2026-03-01",
+  "assets": {"directory":"./dist","binding":"ASSETS"},
+  "durable_objects": {"bindings":[{"name":"CAMP","class_name":"Camp"}]},
+  "migrations": [{"tag":"v1","new_sqlite_classes":["Camp"]}]
+}

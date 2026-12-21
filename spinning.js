@@ -1,3 +1,4 @@
+import {liveLines} from './multiplayer.js'
 import {arcs,rates,lineStep,setup,retrieve} from './mechanics.js'
 import {depthAt,habitat,spawnFish,swim,snagType} from './lake.js'
 import {seating,neighbour,lineFrom,contact} from './casting.js'
@@ -76,10 +77,12 @@ export class Spin {
    return depthAt(this.site,p.x,p.y)
  }
  anchor(down){
+   if(this.live)return
    if(this.phase!=='ready')return
    this.log.anchored=down;this.motor=false;this.driveX=this.driveY=0
  }
  helm(){
+   if(this.live)return
    if(this.phase!=='ready')return
    this.motor=!this.motor;this.course=PI/2;this.log.anchored=false;this.driveX=this.driveY=0
  }
@@ -101,6 +104,7 @@ export class Spin {
    }
  }
  updateLines(){
+   if(this.live)return liveLines(this)
    if(this.station[0].seat!==(this.log.bow?2.16:0)||this.log.mates.some((id,i)=>this.station[i+1].id!==id))this.station=seating(this.id,this.log.bow,this.log.mates)
    this.lines=this.station.map((seat,i)=>i?neighbour(seat,i,this.elapsed):null)
    if(this.phase==='tangle')this.lines[this.knot.index]=this.knot.line
@@ -192,7 +196,7 @@ export class Spin {
      else if(this.timer>1.3)this.lost('Зацеп. Пришлось оборвать.')
      break
     case 'net':
-     if(Math.abs(this.fishSide)<.48||this.easy){
+     if(Math.abs(this.fishSide)<.48||this.easy||this.helpedBy!=null){
        this.phase='landed'
        this.school=this.school.filter(f=>f!==this.targetFish)
        // A fresh fish can return to this shoal later, even on a long outing.
@@ -226,7 +230,7 @@ export class Spin {
    L.seconds+=dt
    this.companion=null
    for(const c of this.contestants){
-     if(c.id===this.id||this.motor||this.phase==='tangle'&&this.knot.id===c.id)continue
+     if(this.live||c.id===this.id||this.motor||this.phase==='tangle'&&this.knot.id===c.id)continue
      c.next-=dt;c.pose=max(0,c.pose-dt)
      if(c.next<=0){
        c.next=(23+this.r()*37)*(c.id===1?.59:1)*(this.site===2?1.85:1)
@@ -250,6 +254,11 @@ export class Spin {
      this.air=1.6*(1-k)+this.distance*this.arc.height*k*(1-k)
      if(k===1){
        this.dist=this.distance;this.phase='retrieve';this.timer=0;this.bottomTime=0;this.speed=0
+       // A hard splash scatters shallow fish. A feathered cast lands quietly.
+       const p=this.point(),noise=(this.braked?.23:1)*(.72+this.bait.g*.047)*(L.rain?.65:1)
+       for(const f of this.school)if(f.z<1.38&&hypot(f.x-p.x,f.y-p.y)<1.9*noise){
+         f.state='flee';f.timer=0;f.cool=1.15+1.6*noise;f.escape=Math.atan2(f.x-p.x,f.y-p.y)
+       }
        this.checkLines(true)
      }
    }else if(this.phase==='tangle'){
@@ -307,10 +316,10 @@ export class Spin {
      this.stress=this.tension>1?this.stress+dt:max(0,this.stress-dt*1.6)
      if(this.stress>(this.easy?1.26:.45))this.lost('Перетянул. Обрыв! Ослабь фрикцион.')
      else if(this.slack>(this.easy?3.2:1.55))this.ready('Сход! Слишком долго держал слабину.')
-     else if(this.dist<=2.4){this.phase='net';this.timer=0;this.dist=2.4;this.message=''}
+     else if(this.dist<=2.4){this.phase='net';this.helpedBy=null;this.timer=0;this.dist=2.4;this.message=''}
    }else if(this.phase==='net'){
-     this.fishSide=.85*sin(this.timer*2.7+.9)
-     if(this.timer>(this.easy?9:4.2)){this.phase='fight';this.dist=6;this.say('Рывок из-под лодки!')}
+     this.fishSide=(this.helpedBy==null?.85:.19)*sin(this.timer*2.7+.9)
+     if(this.timer>(this.easy||this.helpedBy!=null?9:4.2)){this.phase='fight';this.dist=6;this.say('Рывок из-под лодки!')}
    }
  }
 }
