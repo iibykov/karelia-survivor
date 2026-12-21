@@ -1,6 +1,8 @@
+import {skillet} from './skillet.js'
+import {trailReady} from './atelier.js'
 import {focusPass} from './focus.js'
 import {laika,laikaReady} from './laika.js'
-import {pose,handle,stroke} from './motion.js'
+import {pose,handle,stroke,akimbo} from './motion.js'
 import {clone as copyRig} from 'three/addons/utils/SkeletonUtils.js'
 import {illustrated,expression,castReady} from './likeness.js'
 import {plan as campPlan} from './camp-map.js'
@@ -366,17 +368,8 @@ scene.add(torch,torch.target)
 const lamp=new T.PointLight(0xffde9f,10,12);lamp.position.set(.5,Y+2,6.8);scene.add(lamp)
 function equipment(id){
  const tool=new T.Group()
- if(id===0){
-   bar([0,-.52,0],[0,-.88,0],.033,0x563925)
-   cy(0,-1.04,0,.213,.046,0x282e2d,40,1.08,pi/2)
-   cy(0,-1.04,.025,.225,.009,0x697471,40,1,pi/2)
-   cy(0,-1.04,.03,.214,.005,0x292d2b,40,1,pi/2)
-   for(let j=0;j<7;j++){
-     const a=j*1.76
-     blob(.14*cos(a),-1.04+.115*sin(a),.052,.042,.034,.023,j%3?0xd39b47:0xf7df96)
-   }
-   blob(.04,-1.04,.05,.078,.152,.036,0xe29b55)
- }else if(id===1){
+ if(id===0)return skillet()
+ if(id===1){
    bar([0,-.35,0],[0,-.68,0],.021,0x715742,18)
    bar([0,-.62,0],[0,-1.94,.035],.008,0x3e4945,16)
    for(let j=0;j<5;j++){
@@ -1166,10 +1159,11 @@ for(const person of crew){
  contactShade(person.m,1.1,.835,.39)
  for(const ankle of person.m.userData.ankles??[])contactShade(ankle,.302,.526,.71,-.086,.049)
 }
+let detailPose=0
 let detailId=6,detailTime=0,detailAngle=0,detailNear=false,slow=false,detailSlot=1,detailAction=false
 function detail(id){
- detailId=id;detailTime=0;detailNear=false;detailAction=false;slow=false
- detailAngle=id===6?-.61:id>6?.03:.22
+ detailPose=0;detailId=id;detailTime=0;detailNear=false;detailAction=false;slow=false
+ detailAngle=id===6?-.61:id>6?.03:id===0?.34:.22
  const switchTo=n=>()=>detail(n)
  const label=id===6?'Тайга':id>6?id===7?'Окунь':'Щука':nicknames[id]
  const opts=[['←',switchTo((id+8)%9)],['→',switchTo((id+1)%9)],
@@ -1177,15 +1171,26 @@ function detail(id){
  if(id<7){
    const action=id===6?'Позвать':'В движении'
    opts.push([action,()=>{
-     detailAction=!detailAction;detailTime=0
+     detailAction=!detailAction;detailTime=0;detailPose=0
+     if(id===0&&illustrated)$('#pose').textContent='Руки в боки'
      $('.actions button:nth-child(4)').textContent=detailAction?'В покое':action
    }])
  }else{
    opts.push(['Приманка',()=>{detailSlot=(detailSlot+1)%4;detailTime=0}],
      ['× 0,25',()=>{slow=!slow;$('.actions button:nth-child(5)').textContent=slow?'× 1':'× 0,25'}])
  }
+ if(id===0&&illustrated)opts.push(['Руки в боки',()=>{
+   detailPose=(detailPose+1)%3
+   detailAction=false;detailTime=0
+   $('.actions button:nth-child(4)').textContent='В движении'
+   $('#pose').textContent=['Руки в боки','Сковорода','В полный рост'][detailPose]
+   detailNear=false
+   $('.actions button:nth-child(3)').textContent='Ближе'
+   detailAngle=[.34,.08,-.42][detailPose]
+ }])
  opts.push(['Компания',switchTo(0)],['Тайга',switchTo(6)],['Поклёвка',switchTo(id===7?8:7)],['Назад',title])
  panel('Шалозеро',label,'',opts,'detail')
+ if(id===0&&illustrated)$('.actions button:nth-child(5)').id='pose'
  let start
  const veil=$('#veil')
  veil.onpointerdown=e=>{
@@ -1231,7 +1236,13 @@ function showDetail(){
  else if(illustrated){
    const rig=model.userData
    rig.tool.visible=false
-   if(detailAction)pose(rig,time,time*7,.89)
+   if(id===0){
+     const blink=max(0,1-abs((time+.69)%3.41-1.6)*11)
+     const smile=detailPose===1?max(0,sin(2.1*time-.9))**3:0
+     expression(rig.head,blink,smile*(.5+.26*cos(time*13)),smile*.83)
+   }
+   if(detailPose===1)akimbo(rig,time)
+   else if(detailAction)pose(rig,time,time*(id===0?5.55:7),id===0?.81:.89)
    else{
      pose(rig,time,0,0,false,false,true)
      rig.tool.visible=true
@@ -1245,10 +1256,17 @@ function showDetail(){
  target.y+=pet?(near?.626:.414):(near?1.416:.88)*model.scale.y
  if(pet&&near)target.addScaledVector(new V(sin(model.rotation.y),0,cos(model.rotation.y)),.38)
  const width=pet?(near?.62:.934):(near?.64:.52)
- const span=(pet?(near?.563:1.13):(near?1.06:2.39))*max(1,width/camera.aspect)
+ const pan=detailPose===2
+ if(pan){
+   const meal=model.userData.tool.getObjectByName('supper')
+   target.copy(meal.parent.localToWorld(new V(0,0,.035)))
+   target.y=Y+1.089*model.scale.y
+ }else if(id===0&&near)target.y=Y+1.505*model.scale.y
+ const span=(pan?(near?.54:.93):pet?(near?.563:1.13):(near?(id===0?.785:1.06):2.39))*max(1,(pan?.78:width)/camera.aspect)
  const distance=span/(2*Math.tan(.208))
  camera.fov=.416*180/pi;camera.updateProjectionMatrix()
- camera.position.copy(target).add(new V(sin(angle)*distance,pet?.12:.225,cos(angle)*distance))
+ const pitch=pan?.71:0
+ camera.position.copy(target).add(new V(sin(angle)*distance*cos(pitch),pan?distance*sin(pitch):pet?.12:.225,cos(angle)*distance*cos(pitch)))
  camera.lookAt(target)
  camera.projectionMatrix.elements[9]=-(Math.min(.34,$('#panel').offsetHeight/innerHeight))+.02
  sky.position.copy(camera.position)
@@ -1267,7 +1285,7 @@ function title(){
  panel('Шалозеро  /  Семь дней в Карелии','', '',opts,'title')
  $('#panel h2').outerHTML='<h1>Карельский<br>выживальщик</h1><div class="sub">Последний «Пикник»</div>'
  $('#panel').insertAdjacentHTML('afterbegin','<div class="stamp"><svg viewBox="0 0 118 63" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 45h108M22 51h74M38 57h42M50 62h18"/><path d="M24 45V11l-9 13h5L9 37h30L28 24h5L24 11M94 45V5L83 22h6L76 37h36L99 22h6L94 5" fill="#143531"/><path d="M39 44a20 20 0 0 1 40 0M59 10v7m-17-2 4 6m30-6-4 6M37 30l-5-3m49 3 4-3"/></svg></div>')
- $('#panel').insertAdjacentHTML('beforeend','<small>Версия 2.4 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
+ $('#panel').insertAdjacentHTML('beforeend','<small>Версия 2.5 · '+(touch?'Сенсорное управление':'Клавиатура и мышь')+'</small>')
 }
 let journey=null
 function pudozh(){
@@ -2388,7 +2406,7 @@ function run(now){
  else renderer.render(scene,camera)
  requestAnimationFrame(run)
 }
-Promise.all([castReady,laikaReady,fishReady]).then(()=>{
+Promise.all([castReady,laikaReady,fishReady,trailReady]).then(()=>{
  title()
  requestAnimationFrame(run)
 })

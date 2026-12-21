@@ -1,3 +1,4 @@
+import {groom} from './groom.js'
 import * as T from 'three'
 
 // The local painting has six 512 px squares. Its fit is computed offline.
@@ -83,8 +84,8 @@ function makeGeometry(id,points){
    const closing=face*bell(x-ex,0,31,1)*(1-step(9,28,abs(y-ey)))
    blink.push(0,(y-ey-1)*closing*unit*.96,.0008*closing)
    const round=face*bell(x-base,y-lip,77,52)
-   const open=step(lip-10,lip+16,y)*face*bell(x-base,y-lip,78,105)
-   talk.push((base-x)*unit*.18*round,-.014*open-.002*round,.004*round-.005*open)
+   const open=step(lip-10,lip+16,y)*face*(id===0?bell(x-base,y-lip,112,215):bell(x-base,y-lip,78,105))
+   talk.push((base-x)*unit*.18*round,-(id===0?.019:.014)*open-.002*round,.004*round-.005*open)
    const up=bell(x-ex,y-ey+30,42,18)*face
    brow.push(0,.006*up,.001*up)
  }
@@ -105,17 +106,19 @@ function makeGeometry(id,points){
      sum+=d*f;w+=f
    }
    const k=step(.28,.78,cosine)*step(.02,1.8,w)*step(123,199,y)*(1-step(last-92,last-35,y))
-   const ridge=6*bell(x-points[1][0],y-points[1][1],19,24)
-   return mix(shape,sum/(w+.00001)+ridge,k*.9)
+   const ridge=(id===0?12:6)*bell(x-points[1][0],y-points[1][1],19,24)
+   const flesh=id===0?5*bell(abs(x-base)-77,y-277,31,37)+8*bell(x-base,y-414,81,42)
+     -4*bell(abs(x-base)-31,y-308,8,11)-4*bell(abs(x-base)-67,y-226,35,15):0
+   return mix(shape,sum/(w+.00001)+ridge+flesh,k*.9)
  }
- const N=113,H=104
+ const N=id===0?169:113,H=id===0?148:104
  for(let j=0;j<=H;j++){
    const h=j/H,y=mix(first,last,h),[left,right]=contour(id,y),r=(right-left)/2
    const center=(right+left)/2,seal=sqrt(step(0,.026,h)*(1-step(.976,1,h)))
    const cap=sqrt(max(0,1-(1-min(1,h/.37))**2)),jaw=step(.73,1,h)
    const inset=70*jaw-17*(1-cap)
    const front=(144-inset+9*step(.5,.8,h))*cap*sqrt(1-step(.9,1,h))
-   const depth=202*cap*(1-step(.528,.951,h))
+   const depth=id===0?208*cap*(1-step(.61,.976,h)):202*cap*(1-step(.528,.951,h))
    for(let i=0;i<N;i++){
      const a=PI*(i/(N-1)*2-1),c=cos(a),s=sin(a),side=abs(s)
      const x=center+s*r*seal
@@ -207,15 +210,15 @@ export function sculptedHead(body,id){
  const head=new T.Bone()
  body.add(head)
  // Pivot behind the jaw at the joint with the upper spine.
- const size=[.682,.677,.708,.699,.72,.687][id]
+ const size=[.704,.677,.708,.699,.72,.687][id]
  head.scale.set(size*.895,size*1.02,size*.94)
- head.position.set(0,[1.611,1.609,1.635,1.629,1.618,1.625][id],.024)
+ head.position.set(0,[1.604,1.609,1.635,1.629,1.618,1.625][id],.024)
  const face=new T.Mesh(cache[id]??=makeGeometry(id,pack.points[id]),skin)
  face.position.y=-.168
  face.name='portrait'
  face.castShadow=face.receiveShadow=true
  head.add(face)
- const locks=(locksCache[id]??=hairline(face.geometry,id)).clone()
+ const locks=(locksCache[id]??=(id===0?groom(face.geometry,169,148):hairline(face.geometry,id))).clone()
  locks.position.copy(face.position);head.add(locks)
  const eyes=new T.Group(),mouth=new T.Group(),brows=new T.Group()
  head.add(eyes,mouth,brows)
@@ -234,6 +237,8 @@ export function expression(head,blink,say=0,lift=0){
  if(!illustrated)return
  const morph=head.children[0].morphTargetInfluences
  morph[0]=blink;morph[1]=say;morph[2]=lift
+ const strands=head.children[1]
+ if(strands?.name==='groom')strands.morphTargetInfluences.splice(0,3,blink,say,lift)
 }
 
 function join(idx,start,i,j,n){

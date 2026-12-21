@@ -372,20 +372,46 @@ function testWild(){
      }
      check(elbows.length===2&&elbows.every((bone,i)=>bone.parent===hands[i]),'elbow hierarchy')
      check(tool.parent===elbows[1]&&head.parent.parent===spine,'equipment and neck attachment')
-     let neck=false,arms=0
+     let neck=false
+     const arms=new Set()
      person.m.traverse(o=>{
        if(!o.isSkinnedMesh)return
-       const {skinWeight:w,position,uv}=o.geometry.attributes
+       const {skinWeight:w,skinIndex:index,position,uv}=o.geometry.attributes
        check(position.array.every(Number.isFinite)&&uv.array.every(v=>v>=0&&v<=1),'body surface')
-       let mixed=false
+       const bones=o.skeleton.bones
        for(let i=0;i<w.count;i++){
-         check(Math.abs(w.getX(i)+w.getY(i)-1)<1e-5,'skin weights')
-         if(w.getY(i)>.05&&w.getY(i)<.95)mixed=true
+         const total=w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i)
+         check(Math.abs(total-1)<1e-5,'skin weights')
+         if(w.getY(i)<=.05||w.getY(i)>=.95)continue
+         const pair=[bones[index.getX(i)],bones[index.getY(i)]]
+         if(pair.includes(head)&&pair.includes(head.parent))neck=true
+         for(let j=0;j<2;j++)if(pair.includes(hands[j])&&pair.includes(elbows[j]))arms.add(j)
        }
-       if(mixed&&o.skeleton.bones.includes(head))neck=true
-       if(mixed&&hands.includes(o.skeleton.bones[1]))arms++
      })
-     check(neck&&arms===2,'blended neck and elbows')
+     check(neck&&arms.size===2,'blended neck and elbows '+person.id)
+     if(person.id===0){
+       for(const arm of elbows){
+         const grip=arm.getObjectByName('grip')
+         check(arm.getObjectByName('wrist')?.isBone&&grip?.skeleton.bones.length===15,'trail skeleton')
+         check(grip.geometry.morphAttributes.position[0].array.some(v=>Math.abs(v)>.025),'open hand')
+       }
+       for(const name of ['sweater','cuffs']){
+         const cloth=rig.body.getObjectByName(name)
+         check(cloth.morphTargetInfluences.length===2&&cloth.morphTargetInfluences.every(Number.isFinite),'moving fabric')
+       }
+       const hair=head.getObjectByName('groom')
+       check(hair.geometry.attributes.position.count>20000,'portrait strands')
+       expression(head,.18,.81,.45)
+       check(hair.morphTargetInfluences.join(',')==='0.18,0.81,0.45','facial hair motion')
+       detail(0)
+       label('Руки в боки');showDetail()
+       check(!tool.visible&&detailPose===1,'akimbo')
+       label('Сковорода');label('Ближе');detailTime=1.98;showDetail()
+       check(tool.visible&&tool.getObjectByName('supper').position.z>.04,'skillet toss')
+       label('В движении');showDetail()
+       check(!tool.visible&&detailPose===0&&detailAction,'walk')
+       label('Назад')
+     }
      const {geometry:surface}=head.getObjectByName('portrait')
      // Exclude the displacement envelopes of the facial morph targets.
      const bounds=new T.Box3().setFromBufferAttribute(surface.attributes.position)

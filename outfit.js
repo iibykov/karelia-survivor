@@ -1,3 +1,4 @@
+import {hasTrail,dress} from './atelier.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {sculptedHead,rear,weave} from './likeness.js'
@@ -447,8 +448,9 @@ export function outdoorActor(parent,id,swim=false){
  root.scale.setScalar(height*(swim?.91:1))
  const feet=[],hands=[],elbows=[],knees=[],ankles=[]
  const key=id+(swim?'water':'trail')
- section(chest,key,p=>torso(p,id,swim),{region:'neck',other:face.head})
- section(body,key+'waist',({loft})=>{
+ const trail=id===0&&!swim&&hasTrail
+ if(!trail)section(chest,key,p=>torso(p,id,swim),{region:'neck',other:face.head})
+ if(!trail)section(body,key+'waist',({loft})=>{
    loft([[.782,.103,.08,0,.6],[.817,hip*.84,.107,-.01,.76],[.855,hip,.117,-.011,.86],
      [.901,hip,depth*.84,-.006,.88],[.943,hip*.89,.102,0,.81]],
      swim?solid:fabric,v=>swim?new T.Color(trunks[id]):twill(v,pants[id]))
@@ -461,15 +463,17 @@ export function outdoorActor(parent,id,swim=false){
    if(!swim){
      const ankle=joint(knee,0,-.365,0,true)
      ankles.push(ankle)
-     section(ankle,key+'boot',p=>boot(p,id),{region:'boot',other:knee})
+     if(!trail)section(ankle,key+'boot',p=>boot(p,id),{region:'boot',other:knee})
    }
    hands.push(arm);elbows.push(elbow);feet.push(legRoot);knees.push(knee)
+   if(trail)continue
    section(arm,key+'arm'+s,p=>armParts(p,id,s,swim))
    section(elbow,key+'forearm'+s,p=>forearm(p,id,s,swim),{region:'arm',other:arm})
    section(legRoot,key+'leg'+s,p=>leg(p,id,s,swim),swim?null:{region:'hip',other:body})
    section(knee,key+'shin',p=>shin(p,id,swim))
  }
  root.userData={feet,hands,elbows,body,spine,knees,ankles,...face,id}
+ if(trail)dress(root)
  if(!swim)return root
  body.position.y=-1.05
  return {id,root,...face,arms:hands.map((arm,i)=>({arm,elbow:elbows[i]})),legs:feet.map((hip,i)=>({hip,knee:knees[i]}))}

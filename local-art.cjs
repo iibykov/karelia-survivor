@@ -11,4 +11,5 @@ if(pack){
    if(pack[key]?.length!==6)throw Error('Expected six cast entries: '+key)
  }
 }
-module.exports={__LOCAL_CAST__:JSON.stringify(pack)}
+module.exports={__LOCAL_CAST__:JSON.stringify(pack),
+ __TRAIL_GLB__:JSON.stringify(pack?fs.readFileSync('art/chikh.glb').toString('base64'):null)}
