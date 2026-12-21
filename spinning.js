@@ -214,7 +214,7 @@ export class Spin {
      else if(this.timer>1.3)this.lost('Зацеп. Пришлось оборвать.')
      break
     case 'net':
-     if(Math.abs(this.fishSide)<.48||this.easy||this.helpedBy!=null){
+     if(Math.abs(this.fishSide-(this.rim??0))<(this.netGuided?.31:.48)||this.easy||this.helpedBy!=null){
        this.phase='landed'
        this.school=this.school.filter(f=>f!==this.targetFish)
        // A fresh fish can return to this shoal later, even on a long outing.
@@ -295,6 +295,10 @@ export class Spin {
        if(k.move>=1&&this.easy)this.freeLine()
      }
    }else if(this.phase==='retrieve'){
+     // Subsurface drift acts longer on a paused bait, attenuated near the bed.
+     const flow=(.047*this.wind+.062*sin(this.elapsed*.43+this.site))*(1-.65*clamp(this.depth/max(.1,this.bottom),0,1))
+     this.flow=flow
+     this.aim=clamp(this.aim+flow*dt*(hold?.42:1)/max(4,this.dist),-1.42,1.42)
      this.checkLines(false)
      if(this.phase==='tangle')return
      retrieve(this,dt,hold,lift)
@@ -339,10 +343,13 @@ export class Spin {
      this.stress=this.tension>1?this.stress+dt:max(0,this.stress-dt*1.6)
      if(this.stress>(this.easy?1.26:.45))this.lost('Перетянул. Обрыв! Ослабь фрикцион.')
      else if(this.slack>(this.easy?3.2:1.55))this.ready('Сход! Слишком долго держал слабину.')
-     else if(this.dist<=2.4){this.phase='net';this.helpedBy=null;this.timer=0;this.dist=2.4;this.message=''}
+     else if(this.dist<=2.4){this.phase='net';this.rim=0;this.netGuided=true;this.helpedBy=null;this.timer=0;this.dist=2.4;this.message=''}
    }else if(this.phase==='net'){
-     this.fishSide=(this.helpedBy==null?.85:.19)*sin(this.timer*2.7+.9)
-     if(this.timer>(this.easy||this.helpedBy!=null?9:4.2)){this.phase='fight';this.dist=6;this.say('Рывок из-под лодки!')}
+     this.rim=clamp((this.rim||0)+side*dt*1.36,-.94,.94)
+     const sideBias=this.hooked?.name==='Щука'?.44:-.39
+     this.fishSide=this.helpedBy!=null?.14*sin(this.timer*2):sideBias+.32*sin(this.timer*2.17+.9)+.1*sin(this.timer*4.8)
+     if(this.easy||this.helpedBy!=null)this.rim=this.fishSide
+     if(this.timer>(this.easy||this.helpedBy!=null?9:6.4)){this.phase='fight';this.dist=6;this.say('Рывок из-под лодки!')}
    }
  }
 }

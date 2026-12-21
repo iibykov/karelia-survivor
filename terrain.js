@@ -97,6 +97,9 @@ export function forestFloor(base,edge,pathD,trail,rain) {
       vec3 carpet=mix(vec3(.049,.031,.018),vec3(.137,.226,.069),smoothstep(.25,.68,moss));
       carpet*=.77+.34*mossPatch(world*16.)+detail*.32*(grain(floor(cell))-.5);
       diffuseColor.rgb=mix(mix(diffuseColor.rgb,soil.rgb,soil.a),carpet,woods);
+      float lichen=smoothstep(.55,.69,moss*.58+mossPatch(world*5.7)*.42);
+      float lobes=smoothstep(.22,.72,mossPatch(world*34.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.32,.196)*(.51+.55*lobes),lichen*lobes*smoothstep(12.,19.,length(world))*.69);
       float rut=abs(abs(world.y+5.+.22*sin(.37*world.x)+.22*cos(.12*world.x))-1.04);
       float track=(1.-smoothstep(.06,.48,rut))*smoothstep(-2.,12.,world.x);
       float pool=smoothstep(.55,.74,mossPatch(world*vec2(.35,1.34))+.22*wetGround)*track;

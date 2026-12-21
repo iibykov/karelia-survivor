@@ -228,7 +228,7 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
      }
      parts.forEach((part,j)=>{
        part.position.copy(local)
-       part.rotation.x=bend*.97*(j/6)**1.39
+       part.rotation.x=(bend*.97+(i?0:.016*m.flexSpeed*(j/6)**2))*(j/6)**1.39
        local.y-=sin(part.rotation.x)*.32;local.z+=cos(part.rotation.x)*.32
        wire.setXYZ(j+16,0,local.y-.017,local.z-.01)
      })
@@ -237,7 +237,7 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
      const end=i?pt(other.ty,-other.tx,other.air):dest
      if((i?other.length:m.dist)===0)end.copy(tip).add(vec(.08*sin(4*t),-.59,0))
      const joined=snag&&(i===0||snag.index===i)
-     line(tip,end,joined?.22:m.dist&&i===0?.025+.012*m.dist+m.belly*.52:0,joined?knot:null,i?0:m.wind*m.belly*.24)
+     line(tip,end,joined?.22:m.dist&&i===0?.025+.012*m.dist+m.belly*.52:0,joined?knot:null,i?0:m.wind*m.belly*.24+(m.flow||0)*min(1,m.dist/12))
      if(!i&&preview){
        const pos=guide.geometry.attributes.position
        for(let j=0;j<pos.count;j++){
@@ -252,8 +252,8 @@ export function fishingScene({scene,bar,blob,box,cy,flush,group,animateMan}){
    }
    lure.visible=!m.motor&&!hooked&&(flight||m.dist===0)
    if(lure.visible)placeLure(m,dest,7*t,true)
-   const fwd=forward(phi-m.aim)
-   nets.visible=m.phase==='net';nets.position.copy(origin).addScaledVector(fwd,2.32);nets.position.y=.068;nets.rotation.y=phi-m.aim
+   const fwd=forward(phi-m.bearing-(m.rim||0)*.35)
+   nets.visible=m.phase==='net';nets.position.copy(origin).addScaledVector(fwd,2.32);nets.position.y=.068;nets.rotation.y=phi-m.bearing-(m.rim||0)*.35
    fishes.forEach((fish,i)=>{
      fish.visible=hooked&&Number(m.hooked.name==='Щука')===i&&(m.jump>0||m.dist<8)
      if(!fish.visible)return

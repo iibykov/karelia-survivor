@@ -111,6 +111,12 @@ function playWeek(id){
      btns[btns.length>1&&(at(1,2)||at(6,1))?1:0].click()
      continue
    }
+   if(mode==='vignette'&&['nightA','nightB'].includes(cut)){
+     if(cut!==(roomB(id)?'nightB':'nightA'))fail('wrong bunks')
+     stepScene()
+     if(crew.filter(c=>c.m.visible).length!==(roomB(id)?2:4))fail('wrong roommates')
+     clickFirst();continue
+   }
    if(mode!=='play')fail('mode')
    if(state.player!==id)fail('role changed')
    if(state.day>0&&state.stage===0){

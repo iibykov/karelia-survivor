@@ -78,6 +78,22 @@ function done(w,id){
  w.totals.jobs++
  if(!automatic)bond(w,id)
  record(w,line,id)
+ // A catch or a can of water gives someone else a reason to take over.
+ const follow={fish:'pan',water:'tea'}[job]
+ if(!follow||w.time>1300||need(w,follow)||Object.values(w.work).some(o=>o.job===follow))return
+ const partner=names.map((_,i)=>i).filter(i=>i!==id&&i!==w.player&&i!==w.mate&&!w.work[i]&&condition(w,i).energy>=38)
+   .sort((a,b)=>Number(jobs[b]===follow)-Number(jobs[a]===follow)||w.bonds[b]-w.bonds[a])
+ for(const other of partner)if(assign(w,other,follow,true)){
+   const f=condition(w,other)
+   const ties=f.ties??=Array(6).fill(0)
+   ties[id]=Math.min(6,ties[id]+1)
+   const reply=follow==='pan'?'Рыбу оставь мне, сковорода уже горячая.':'Канистру давай сюда. Я поставлю чайник.'
+   f.promise={day:w.day,id,line:reply}
+   friend.mood=clamp(friend.mood+5)
+   w.work[other].end-=ties[id]*2
+   record(w,names[id]+', '+reply,other)
+   break
+ }
 }
 function initiative(w){
  const b=w.bag,all=Object.values(w.work).map(o=>o.job)

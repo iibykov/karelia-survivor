@@ -201,6 +201,11 @@ export function wildUI(api){
    const greet=job?('Закончу к '+clock(job.end)+'.'):remark|| (mine?'Я с тобой. '+outings[id][1]+' — вот что я предлагаю.':
      (prefs.tease?a.last[id]:null))|| (prefs.tease?outings[id][2]:'Чем помочь?')
    const opts=[]
+   if(friend.promise&&friend.promise.day>=a.day-1){
+     const {id:other,line,day}=friend.promise
+     opts.push(['Как вы сработались?',()=>speak(id,'День '+day+' · '+names[other]+' и '+names[id],names[id],
+       exchange(id,names[other]+' помог с припасами. Я ему говорю — «'+line+'»')+'<small>Вместе справились '+friend.ties[other]+' раз. Каждый раз заканчивают на две минуты быстрее, до 12 минут.</small>',[['Назад',()=>talk(id)]])])
+   }
    if(!job){
      opts.push([mine?'Иди по своим делам':'Взять с собой',()=>{
        a.mate=mine?null:id;record(a,mine?'Увидимся за ужином.':'Иду с тобой.',id)

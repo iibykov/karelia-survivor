@@ -7,6 +7,8 @@ async function run(){
  // can share the GPU. Networking still runs through actual browser WebSockets.
  const src=fs.readFileSync('game.js','utf8').replace('requestAnimationFrame(run)\n net.entry()', 'net.entry()')
  const hooks=`
+ window.weekState=()=>net.world?.week
+ window.voyageStep=()=>{dt=.05;t+=dt;if(mode==='ride')trip.step(state,keys,dt);if(state.hauling)carryTogether();stepScene();net.update();return [state.x,state.z]}
  window.partnerCast=()=>net.world?.players.some(p=>p.id!==net.id&&p.length>0)
  window.craft=()=>net.world?.week.boats[0]
  window.frame=(count=0)=>{
@@ -18,7 +20,7 @@ async function run(){
  const server=createGame(process.env.REAL?fs.readFileSync('online.html'):fs.readFileSync('index.html','utf8').replace('/*BUNDLE*/',()=>js.replace(/<\/script/gi,'<\\/script')))
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
  const url='http://127.0.0.1:'+server.address().port
- const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--mute-audio','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+ const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--mute-audio','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
  try{
  const click=(p,t)=>p.getByText(t,{exact:true}).first().click()
  const shot=(p,n)=>process.env.SHOTS?p.screenshot({path:process.env.SHOTS+n+'.jpg'}):null
@@ -27,6 +29,11 @@ async function run(){
    p.setDefaultTimeout(75000)
    p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,600))})
    p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(-600))})
+   await p.addInitScript(()=>{
+     const PC=window.RTCPeerConnection
+     window.peers=[]
+     window.RTCPeerConnection=class extends PC{constructor(...a){super(...a);window.peers.push(this)}}
+   })
    await p.goto(link||url)
    if(!link)await click(p,'Играть по сети')
    await p.locator('[data-hero="'+id+'"]').click()
@@ -77,6 +84,40 @@ async function run(){
  if(!process.env.REAL){
    await a.locator('#roomBar').click()
    await c.locator('#roomBar').click()
+   await a.locator('[data-pack=pack]').click()
+   await a.locator('[data-to="2"]').click()
+   await d.waitForFunction(()=>weekState().packs[2]===1)
+   console.log('Transfer from personal backpack OK')
+   for(const p of [a,d])await p.locator('#voiceJoin').click()
+   for(const p of [a,d])await p.waitForFunction(()=>peers.some(x=>x.connectionState==='connected'&&x.getReceivers()[0]?.track.kind==='audio'))
+   for(const p of [a,d])await p.locator('#micOff').click()
+   console.log('Opt-in RTC with simulated microphones OK')
+   for(const p of [a,d])await click(p,'Выйти на озеро')
+   for(const p of [a,d]){
+      await p.waitForFunction(()=>weekState().voyages[0].captain===5)
+      await p.evaluate(()=>voyageStep())
+   }
+   await click(a,'Малый ход')
+   await d.waitForFunction(()=>weekState().voyages[0].x< -171)
+   for(const p of [a,d]){
+     await p.evaluate(()=>voyageStep())
+     await p.locator('#helmsman nav button').last().click()
+   }
+   console.log('Shared helm and passenger OK')
+   for(const p of [a,d])await click(p,'Нести сейф')
+   for(let j=0;j<12;j++){
+     for(const p of [a,d]){
+       await p.waitForFunction(j=>weekState().carry===j,j)
+       await p.evaluate(()=>voyageStep())
+       await p.locator('#haul').click()
+     }
+   }
+   for(const p of [a,d]){
+     await p.waitForFunction(()=>weekState().carry===12)
+     await p.evaluate(()=>voyageStep())
+     await p.locator('#haul').click()
+   }
+   console.log('Twelve joint lifts OK')
    for(const p of [a,d])await p.locator('[data-job=bear]').click()
    for(let i=0;i<4;i++){
      for(const p of [a,d]){

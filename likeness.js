@@ -62,7 +62,8 @@ if(atlas){
     float seam=1.-smoothstep(.0,.17+gap,abs(lip));
     float enamel=(1.-smoothstep(-.05,.17,lip+speech*.26))*smoothstep(.08,.47,gap);
     vec3 teeth=vec3(.58,.51,.42)*(.91+.09*cos(vFeature.z*32.));
-    vec3 cavity=mix(vec3(.051,.009,.008),teeth,enamel);
+    float tongue=smoothstep(.22,.65,lip)*smoothstep(.2,.6,gap);
+    vec3 cavity=mix(mix(vec3(.048,.008,.007),vec3(.21,.045,.043),tongue),teeth*(1.-.24*abs(vFeature.z)),enamel);
     vec3 vermilion=texture2D(map,vMapUv+vec2(0.,sign(-lip)*14./1024.)).rgb*vec3(.84,.68,.68);
     front.rgb=mix(front.rgb,mix(vermilion,cavity,seam),inside*(1.-smoothstep(.45,.97,abs(lip)))*max(eyePose.y*.93,speech));
     vec3 surface=mix(mix(front,temple,vCheek.z),side,vScalp.z).rgb;

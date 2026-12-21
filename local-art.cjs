@@ -11,6 +11,6 @@ if(pack){
    if(pack[key]?.length!==6)throw Error('Expected six cast entries: '+key)
  }
 }
-module.exports={__LOCAL_CAST__:JSON.stringify(pack),
+module.exports={__VOICES__:pack&&fs.existsSync('voices.local.json')?fs.readFileSync('voices.local.json','utf8'):'null',__LOCAL_CAST__:JSON.stringify(pack),
  __COMPANY_GLB__:JSON.stringify(pack?fs.readFileSync('art/company.glb').toString('base64'):null),
  __TRAIL_GLB__:JSON.stringify(pack?fs.readFileSync('art/chikh.glb').toString('base64'):null)}

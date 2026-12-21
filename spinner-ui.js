@@ -383,7 +383,7 @@ export function fishingUI(api){
      snag:['Зацеп · '+m.snag,'Дай слабину на мгновение и дёрни.','Отцепить'],
      empty:['Оборвалась леска','В коробке можно взять другую или попросить у друга.','Снасти'],
      fight:[(m.jump?'Свечка! ':'До лодки ')+m.dist.toFixed(1)+' м · '+pc(m.tension),m.tension>.88?'Ослабь! Не мотай на рывке.':m.tension<.23?'Слабина! Подмотай или подними вершинку.':'Приподними удилище и выбирай леску при опускании.','Мотать'],
-     net:['Подсачек','Нажми, когда метка войдёт в середину.','Подхватить']
+     net:['Подсачек',m.helpedBy!=null?'Напарник подвёл обод. Поднимай!':'Двигай обод ← → под рыбу. Белая метка в зелёной зоне — поднимай!','Подхватить']
    }[p]
    if(m.live&&m.motor&&!m.canDrive)info.splice(0,3,'На ходу','Капитан ведёт лодку. Скоро можно закинуть.','Пассажир')
    if(ready&&m.log.search&&!m.log.located&&!m.motor)info.splice(0,2,'Нужен звонкий удар','Нажми «Мотор», переместись и брось якорь.')
@@ -404,6 +404,7 @@ export function fishingUI(api){
    el('spin').dataset.phase=p
    el('lineBar').className=busy?p:''
    const mark=el('lineBar').querySelector('i')
+   el('lineBar').style.background=p==='net'?'linear-gradient(to right,#798a90 '+(34.5+m.rim*50)+'%,#66b575 '+(34.5+m.rim*50)+'% '+(65.5+m.rim*50)+'%,#798a90 '+(65.5+m.rim*50)+'%)':''
    mark.hidden=p!=='charge'
    if(!mark.hidden){
      const velocity=Math.sqrt(m.targetRange*9.81/m.arc.range/(.81+m.bait.g*.009))

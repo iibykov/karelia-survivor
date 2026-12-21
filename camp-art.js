@@ -35,6 +35,9 @@ export function equipment({box,cy,bar,blob,flush,group,tri,edge,height,scene,clo
        for(const dx of [-.56,.56])for(const z of [-.92,1.58])box(x+dx,y-.42,z,.082,.85,.089,oak)
        blob(x,y+.12,1.34,.53,.127,.31,id===5?0x9cadca:cream)
        // Canvas packs, compression straps and a rolled mat at the foot.
+       flush(root)
+       const luggage=group(root)
+       ;(root.userData.packs??=[]).push(luggage)
        blob(x+s*.18,y+.32,-.78,.31,.327,.22,gear[id])
        box(x+s*.18,y+.28,-.968,.36,.25,.115,iron)
        for(const dx of [-.147,.147]){
@@ -42,6 +45,7 @@ export function equipment({box,cy,bar,blob,flush,group,tri,edge,height,scene,clo
          box(x+s*.18+dx,y+.38,-.99,.052,.045,.023,cream)
        }
        cy(x+s*.18,y+.595,-.78,.096,.61,id%2?0x424e40:0x2d3e51,16,1,0,0,PI/2)
+       flush(luggage)
      }
      for(const z of [-1.4,-1.18]){
        cy(s*1.1,.55,z,.102,.53,0x343d30,16,1.16)

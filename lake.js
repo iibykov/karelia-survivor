@@ -57,6 +57,7 @@ function change(f,state){f.state=state;f.timer=0}
 export function swim(m,dt){
  const p=m.point(),r=m.r,site=m.site,t=m.elapsed,log=m.log
  const active=m.phase==='retrieve',lure=active&&(m.speed>.46||log.slot>=2&&m.drop>.27)
+ const hunters=m.school.filter(f=>f.pike&&f.state==='attack')
  const packs=new Map()
  for(const f of m.school){
    if(f.pike||f.state==='flee')continue
@@ -70,6 +71,10 @@ export function swim(m,dt){
    f.timer+=dt;f.cool=max(0,f.cool-dt)
    if(f===m.targetFish&&['bite','fight','net'].includes(m.phase)){
      f.x=p.x;f.y=p.y;f.z=m.depth;f.heading=m.bearing+Math.PI;continue
+   }
+   if(!f.pike&&f.state==='patrol'){
+     const hunter=hunters.find(h=>hypot(h.x-f.x,h.y-f.y)<1.9&&abs(h.z-f.z)<.84)
+     if(hunter){change(f,'flee');f.cool=2.3;f.escape=Math.atan2(f.x-hunter.x,f.y-hunter.y)}
    }
    const dx=f.x-m.boat.x,dy=f.y-m.boat.y
    const gap=hypot(f.x-p.x,f.y-p.y),vertical=abs(f.z-m.depth)

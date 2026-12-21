@@ -99,7 +99,10 @@ export function lureModel(scene){
    root.scale.setScalar((slot===0?.73:.88)*(air?1.32:1))
    polish.color.set(m.bait.colour)
    spinner.visible=slot<2;spoon.visible=slot===2;jig.visible=slot===3;hook.visible=slot!==3
-   rotor.rotation.x=spin;blade.rotation.y=.052+.522*load
+   rotor.rotation.x=spin
+   blade.rotation.y=.052+(.492+.034*sin(2*spin))*load
+   blade.rotation.z=.046*sin(spin*3)*load
+   polish.emissive.copy(polish.color).multiplyScalar(.41*load*max(0,cos(spin+.32))**22)
    spoon.rotation.y=.31*cos(spin*.42)
    spoon.rotation.x=sin(spin*.42)*1.32
    paddle.rotation.y=.64*sin(spin*1.16)

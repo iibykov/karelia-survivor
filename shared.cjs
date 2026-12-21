@@ -1,5 +1,6 @@
 // The server owns time, stores, votes, expedition stages and both motors.
 // Only bounded numeric progress and an opaque album id survive a restart.
+const {land}=require('./shores.cjs')
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 const number=(n,a,b,d=0)=>Number.isFinite(n)?clamp(Math.floor(n),a,b):d
 const six=fn=>Array.from({length:6},(_,i)=>fn(i))
@@ -9,6 +10,11 @@ function start(r,save){
  r.score=six(i=>Object.fromEntries(fields.map(f=>[f,number(s.score?.[i]?.[f],0,1e8)])))
  r.week={v:5,trip:/^[\w-]{12}$/.test(String(s.trip))&&typeof s.trip==='string'?s.trip:r.album??r.code,
  day:number(s.day,1,7,1),time:number(s.time,480,1559,480),wood:number(s.wood,0,50,5),
+ packs:six(i=>number(s.packs?.[i],0,3)),carry:number(s.carry,0,12),grip:[],badges:number(s.badges,0,127),
+ voyages:[0,1].map(i=>{
+   const v=s.voyages?.[i],x=number(v?.x,-1410,-82,-170),z=number(v?.z,-1310,45,-43-i*11)
+   return {...(land(x,z)<-3?{x,z}:{x:-170,z:-43-i*11}),yaw:-1.85,speed:0,captain:-1,gear:0}
+ }),
  raw:number(s.raw,0,100),food:number(s.food,0,80,10),berries:number(s.berries,0,60),
  picnic:number(s.picnic,0,2,2),fed:six(i=>number(s.fed?.[i],0,100,78)),
  bear:number(s.bear,0,4),votes:[],ready:[],done:!!s.done,wet:false,log:[],
@@ -17,7 +23,7 @@ function start(r,save){
    return {x:number(b?.x,-20,20,i*10),y:number(b?.y,-16,20,i*12),fuel:number(b?.fuel,0,100,100),
      captain:-1,motor:false,anchor:true,vx:0,vy:0,course:Math.PI/2+.22*i}
  })}
- r.last=Date.now();r.cool=new Map()
+ r.restUntil=0;r.last=Date.now();r.cool=new Map()
 }
 const here=r=>[...r.seats.values()].filter(p=>p.socket)
 const group=(r,i)=>here(r).filter(p=>p.slot>=0&&Math.floor(p.slot/3)===i).sort((a,b)=>a.slot-b.slot)
@@ -39,6 +45,15 @@ function job(r,id,act,bot=false){
 function action(r,p,m){
  const w=r.week,id=p.id
  if(w.done)return
+ if(p.pose.activity==='ride'){
+   const v=w.voyages[p.pose.vessel]
+   if(v?.captain===id&&m.act==='gear')v.gear=(v.gear+1)%3
+   return
+ }
+ if(p.pose.activity==='safe'){
+   if(m.act==='grip'&&m.stage===w.carry&&!w.grip.includes(id)&&w.carry<12)w.grip.push(id)
+   return
+ }
  if(p.slot>=0){
    const i=Math.floor(p.slot/3),b=w.boats[i],team=group(r,i)
    if(b.captain!==id||team[0]!==p)return
@@ -54,6 +69,15 @@ function action(r,p,m){
    return
  }
  if(p.pose.activity!=='camp')return
+ if(m.act==='pack'&&w.food&&w.packs[id]<3){w.food--;w.packs[id]++;return}
+ if(m.act==='snack'&&w.packs[id]&&w.fed[id]<100){w.packs[id]--;w.fed[id]=Math.min(100,w.fed[id]+45);return}
+ if(m.act==='pass'){
+   const to=r.seats.get(m.to)
+   if(to?.socket&&to!==p&&to.pose.activity==='camp'&&w.packs[id]&&w.packs[m.to]<3){
+     w.packs[id]--;w.packs[m.to]++;note(w,id,'pass')
+   }
+   return
+ }
  if(m.act==='sleep'){
    w.ready=w.ready.includes(id)?w.ready.filter(n=>n!==id):w.ready.concat(id)
    return
@@ -87,12 +111,37 @@ function navigate(r,i,dt){
 function advance(r,now=Date.now()){
  const w=r.week,players=here(r),dt=clamp((now-r.last)/1000,0,1);r.last=now
  if(w.done||!players.length)return
+ const haulers=players.filter(p=>p.pose.activity==='safe')
+ w.grip=w.grip.filter(id=>haulers.some(p=>p.id===id))
+ if(haulers.length>=2&&w.grip.length===haulers.length&&w.carry<12&&now>=(r.restUntil||0)){
+   w.carry++;w.grip=[];r.restUntil=now+1200
+   if(w.carry===12)note(w,haulers[0].id,'safe')
+ }
+ for(const i of [0,1]){
+   const v=w.voyages[i],team=players.filter(p=>p.pose.activity==='ride'&&p.pose.vessel===i)
+   const pilot=team[0],captain=pilot?.id??-1
+   if(captain!==v.captain){v.gear=0;v.captain=captain}
+   if(!pilot){v.speed=0;continue}
+   v.speed+=([0,.33,1][v.gear]-v.speed)*Math.min(1,dt*1.6)
+   if(now-pilot.last<600)v.yaw+=pilot.pose.dx*v.speed*dt*.93
+   const distance=dt*v.speed*(i?8:12)*(1-.065*(team.length-1))
+   const x=v.x+distance*Math.sin(v.yaw),z=v.z+distance*Math.cos(v.yaw)
+   const other=w.voyages[1-i]
+   if(land(x,z)>-3||z< -1310||z>45||x< -1410||players.some(p=>p.pose.activity==='ride'&&p.pose.vessel!==i)&&Math.hypot(x-other.x,z-other.z)<Math.min(5,Math.hypot(v.x-other.x,v.z-other.z))){
+     v.gear=v.speed=0;v.yaw+=Math.PI
+   }else{
+     v.x=x;v.z=z
+     for(const p of team)r.score[p.id].miles+=distance
+   }
+ }
  const party=players.filter(p=>p.pose.activity==='bear')
  w.votes=w.votes.filter(id=>party.some(p=>p.id===id))
  if(party.length&&w.bear<4&&party.every(p=>w.votes.includes(p.id))){
    w.bear++;w.votes=[]
    if(w.bear===4)for(const p of party)r.score[p.id].bear=1
  }
+ const goals=[w.carry===12,r.score.some(s=>s.fish),r.score.some(s=>s.miles>=150),w.bear===4,r.score.some(s=>s.hits>=3),r.score.some(s=>s.cook),!w.picnic]
+ if(goals[w.day-1])w.badges|=1<<(w.day-1)
  w.ready=w.ready.filter(id=>players.some(p=>p.id===id&&p.pose.activity==='camp'))
  const hour=Math.floor(w.time/60)
  w.time+=dt*2

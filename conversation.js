@@ -1,3 +1,4 @@
+import {syllable} from './voices.js'
 import {outerwear} from './outfit.js'
 import {speakPose} from './motion.js'
 import {expression,illustrated} from './likeness.js'
@@ -20,19 +21,19 @@ export function conversation(renderer){
    outerwear(actor.userData,wear)
    actor.scale.setScalar(1)
    actor.rotation.y=illustrated?.155:.27
-   elapsed=0;span=Math.max(2,line.length*.052)
+   elapsed=0;span=line?Math.max(2,line.length*.052):0
    angle=[.09,.025,-.054,-.032,.04,.055][id]
  }
  function draw(dt){
    const {body,eyes,brows,mouth,hands,head,id}=actor.userData
    const {sin,cos}=Math
-   const t=elapsed+=dt,speak=t<span?Math.abs(sin(t*(11+id*.53))*cos(t*3)):0
-   const nod=Math.sin(t*2.7+id)
+   const t=elapsed+=dt,speak=syllable(id,t<span?Math.abs(sin(t*(11+id*.53))*cos(t*3)):0)
+   const nod=.68*Math.sin(t*2.7+id)+.32*sin(t*5+id)*speak
    mouth.scale.set(1-.09*speak,1+speak*.38,1)
    mouth.position.y=.098-speak*.009
    brows.position.y=.011*Math.max(0,nod)+speak*.007
    eyes.scale.y=Math.min(1,Math.abs((t+id*.155)%3.8-1)*12+.06)
-   expression(head,1-eyes.scale.y,speak,brows.position.y/.018,.32+.29*nod,.49*sin(t*1.43+id)+.25*Math.tanh(7*cos(t*3)))
+   expression(head,1-eyes.scale.y,speak,brows.position.y/.018,.32+.29*nod,.15*sin(t*1.43+id)+.36*Math.tanh(11*cos(t*1.7+id)))
    head.rotation.set(.034*nod+.04*speak,-.09+.09*sin(t*1.6),angle+.027*cos(t*2))
    if(!illustrated){
      body.rotation.z=.017*nod

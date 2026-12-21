@@ -88,8 +88,10 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
    if(sit){
      const shade=ankle.getObjectByName('contact')
      if(shade)shade.visible=false
-     leg.rotation.set(-1.45+.076*s,.12*s,.13*s);knee.rotation.x=1.34+.08*s
-     ankle.rotation.set(.1,0,0)
+     const stretch=[.06,.14,.27,.25,.04,.12][id]*(i?.4:1)
+     leg.rotation.set(-1.45+.076*s+.025*sin(q+i),(.1+stretch*.37)*s,.13*s)
+     knee.rotation.x=1.34+.08*s-stretch+.034*sin(q*.8+i)
+     ankle.rotation.set(.1+stretch*.7,s*.1,.02*sin(q))
    }else{
      // Heel strike, planted sole and toe-off. Solve each two-link leg to
      // its ankle; counterrotate the boot independently of the shin.
@@ -98,8 +100,8 @@ export function pose(r,time,phase=0,move=0,carry=false,sit=false,show=false,crou
      const shade=ankle.getObjectByName('contact')
      if(shade)shade.visible=rise*a<.08
      const travel=[.297,.325,.359,.317,.308,.342][id]*(cycle<.57?1-2*cycle/.57:2*ramp(cycle,.57,1)-1)
-     const z=mix(advance*s,travel,a)-body.position.z+leg.position.x*sin(body.rotation.y)
-     const x=mix(width,.108,a)*s-hip-leg.position.x
+     const z=mix(advance*s,travel+.025*rise*sin(f),a)-body.position.z+leg.position.x*sin(body.rotation.y)
+     const x=mix(width,.108+.028*rise,a)*s-hip-leg.position.x
      const y=.8+body.position.y-([.116,.122,.17,.148,.113,.139][id])*a*rise
      const d=clamp(hypot(y,x,z),.12,.7999),femur=.435,v=.365
      const bend=acos(clamp((d*d-femur*femur-v*v)/(2*femur*v),-1,1))
@@ -142,7 +144,9 @@ export function speakPose(r,t,span,syllable){
    return
  }
  const beat=t*(1.94+id*.11),active=min(1,max(0,(span-t)*2))*min(1,t*3.1)
- const emph=(.5-.5*cos(beat*2))*active
+ const emphasis=.31+.55*syllable+.14*sin(beat*.41)
+ const emph=(.5-.5*cos(beat*1.67))*active*emphasis
+ clothPose(r,.11+.35*emph,.14+.39*emph,.13+.42*emph)
  const side=[1,0,1,0,1,1][id]
  const nod=.07*sin(beat*1.91)+.046*syllable
  spine.rotation.x+=.056*emph
@@ -159,6 +163,7 @@ export function speakPose(r,t,span,syllable){
    const [open,level,forward]=[[.341,1.315,.438],[.095,1.305,.31],[.321,1.186,.415],
      [.166,1.382,.233],[.127,1.24,.284],[.231,1.331,.382]][id]
    reach(r,i,mix(x,s*(open+.086*sin(beat)),w),mix(y,level+.038*sin(beat),w),mix(z,forward,w),p)
+   turnWrist(r,i,new T.Quaternion().setFromEuler(new T.Euler(-1.32,-s*.44,s*(id===1?.92:-.64))),w*.7)
  }
 }
 

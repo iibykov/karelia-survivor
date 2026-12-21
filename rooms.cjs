@@ -44,6 +44,13 @@ function createRooms(){
        room.seats.delete(player.id);player.socket=null
        publish(room);return s.close(1000)
      }
+     if(type==='rtc'){
+       if(!player.pose.mic||!Number.isInteger(msg.to))return
+       const peer=room.seats.get(msg.to)
+       if(peer?.pose.mic&&peer.socket&&peer!==player&&['offer','answer','ice'].includes(msg.kind)&&typeof msg.value==='string'&&msg.value.length<6000)
+         send(peer.socket,{type:'rtc',from:player.id,kind:msg.kind,value:msg.value})
+       return
+     }
      if(room.week.done)return
      if(type==='act'){week.action(room,player,msg);return}
      if(type==='assist'&&player.pose.activity==='fish'){
@@ -65,7 +72,12 @@ function createRooms(){
        }
        return
      }
-     if(type!=='pose'||!['camp','range','fish','bear'].includes(msg.activity))return
+     if(type!=='pose'||!['camp','range','fish','bear','safe','ride'].includes(msg.activity))return
+     let vessel=player.pose.vessel
+     if(msg.activity==='ride'&&player.pose.activity!=='ride'){
+       const seats=[...room.seats.values()].filter(p=>p.pose.activity==='ride')
+       vessel=seats.filter(p=>p.pose.vessel===0).length<3?0:1
+     }
      if(msg.activity!==player.pose.activity){
        const occupied=[...room.seats.values()].map(p=>p.slot)
        player.slot=msg.activity==='fish'?[0,1,2,3,4,5].find(i=>!occupied.includes(i)):-1
@@ -74,7 +86,7 @@ function createRooms(){
      const num=(key,l,h)=>clamp(msg[key],l,h)
      player.last=Date.now()
      if(!msg.net)player.helped=false
-     player.pose={activity:msg.activity,busy:!!msg.busy,dx:num('dx',-1,1),dy:num('dy',-1,1),x:num('x',-1560,260),z:num('z',-1400,130),yaw:num('yaw',-7,7),walk:num('walk',0,1),
+     player.pose={mic:!!msg.mic,vessel,activity:msg.activity,busy:!!msg.busy,dx:num('dx',-1,1),dy:num('dy',-1,1),x:num('x',-1560,260),z:num('z',-1400,130),yaw:num('yaw',-7,7),walk:num('walk',0,1),
        angle:num('angle',-3.15,3.15),length:num('length',0,68),air:num('air',0,10),turn:num('turn',0,100000),
        net:msg.activity==='fish'&&!!msg.net,casting:!!msg.casting,load:num('load',0,1.3),shot:!!msg.shot,gest:num('gest',0,4)}
    })
